@@ -1,7 +1,7 @@
 # Test strategy
 
 Target: Gitea 29.0.0 with PostgreSQL 18.7, started locally from [`compose.yaml`](../compose.yaml).
-Status: stage 1. The framework and the first 6 tests exist. Numbers marked "target" are plans, not results.
+Status: stage 1. The framework and the first 7 tests exist. Numbers marked "target" are plans, not results.
 
 Facts below were checked on 2026-12-29 against the running instance, its `/openapi3.v1.json`, the live
 database schema and the `v29.0.0` source tag.
@@ -48,7 +48,8 @@ The targets are a guide. A test that adds no new risk coverage is not written.
 - **Scope trap.** `GET /admin/users` with a normal token returns `403` because of the _token scope_, not the
   _role_. A role test written that way passes even if the role check is broken. A non-admin can create a
   token with `write:admin` and still gets `403 user should be the site admin`. Role tests therefore always
-  use a token whose scope is sufficient, and scopes get their own tests.
+  use a token whose scope is sufficient, and scopes get their own tests. The API client enforces this: a
+  `403` caused by the scope is thrown as an error and never reaches an assertion.
 - A token cannot create another token (`401 auth required`). The seed uses basic auth for that step only.
 - Tokens in the query string are disabled by default in 29.0.0.
 
@@ -166,4 +167,5 @@ docs/                   Strategy, findings, contract deviations
 - `openapi-typescript` 7.13.0 declares TypeScript 5 as its peer. It works with 6.0.3, so `package.json`
   overrides the peer. The generated file is committed, and CI fails if it differs from the running Gitea.
 - k6 and visual snapshots run in Linux containers, so results do not depend on the host system.
+- CI runs on Node.js 24, the oldest supported version. The types come from the same version.
 - Images are pinned by version and digest.

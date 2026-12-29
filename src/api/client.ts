@@ -14,12 +14,19 @@ interface RawOptions {
 
 const API_PREFIX = '/api/v1';
 
+/**
+ * Gitea answers 403 both when the role is too weak and when the token scope is too narrow. A role test
+ * that gets the second kind proves nothing, so the client reports it as a broken test setup.
+ */
+const SCOPE_ERROR = 'token does not have at least one of required scope(s)';
+
 function buildUrl(template: string, { path = {}, query = {} }: RawOptions): string {
   const pathname = template.replace(/\{(\w+)\}/g, (_, name: string) => {
     const value = path[name];
     if (value === undefined) {
       throw new Error(`Missing path parameter "${name}" for ${template}`);
     }
+    // Gitea also accepts an encoded slash, so nested files and branches like feature/x work.
     return encodeURIComponent(value);
   });
   const search = new URLSearchParams();
@@ -62,10 +69,14 @@ export class GiteaClient {
       maxRedirects: 0,
       ...(raw.body === undefined ? {} : { data: raw.body }),
     });
-    return {
-      status: response.status(),
-      body: parseBody(await response.text()) as SuccessBody<M, P> | ApiErrorBody,
-    };
+    const status = response.status();
+    const body = parseBody(await response.text()) as SuccessBody<M, P> | ApiErrorBody;
+    if (status === 403 && JSON.stringify(body).includes(SCOPE_ERROR)) {
+      throw new Error(
+        `The token lacks a scope for ${method.toUpperCase()} ${path}: ${JSON.stringify(body)}`,
+      );
+    }
+    return { status, body };
   }
 
   /** Sends a request that must succeed. For preparing data: a failure names the broken step. */

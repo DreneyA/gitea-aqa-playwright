@@ -3,7 +3,7 @@
 Test automation for a self-hosted [Gitea](https://about.gitea.com) 29.0.0: API, UI and data integrity
 checks on Playwright and TypeScript.
 
-**Status: work in progress.** The framework, 3 API tests and 3 UI tests are in place. Coverage of access
+**Status: work in progress.** The framework, 4 API tests and 3 UI tests are in place. Coverage of access
 control, privacy and contracts comes next. The plan and the reasons behind it are in the
 [test strategy](docs/test-strategy.md).
 
