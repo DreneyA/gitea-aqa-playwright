@@ -1,7 +1,8 @@
 # Test strategy
 
 Target: Gitea 29.0.0 with PostgreSQL 18.7, started locally from [`compose.yaml`](../compose.yaml).
-Status: stage 1. The framework and the first 7 tests exist. Numbers marked "target" are plans, not results.
+Status: stage 2. API access control, privacy, contract and data integrity are covered, current numbers are in
+the [README](../README.md#coverage). Numbers marked "target" are plans, not results.
 
 Facts below were checked on 2026-12-29 against the running instance, its `/openapi3.v1.json`, the live
 database schema and the `v29.0.0` source tag.
@@ -30,7 +31,7 @@ person reads or writes something and nobody sees an error. That sets the order.
 A check goes to the lowest layer that can prove it.
 
 - **API** (target about 120): permissions, privacy, contract, validation, integrations. Fast and precise.
-- **SQL** (inside API and UI tests): only what the API cannot show, such as the effective `access` row or
+- **SQL** (inside API and UI tests): only what the API cannot show, such as stored rights or
   rows left after a delete. Never used to prepare data.
 - **UI** (target about 50): user journeys and behaviour that exists only in the browser. The role matrix is
   not repeated in the UI.
@@ -51,6 +52,11 @@ The targets are a guide. A test that adds no new risk coverage is not written.
   use a token whose scope is sufficient, and scopes get their own tests. The API client enforces this: a
   `403` caused by the scope is thrown as an error and never reaches an assertion.
 - A token cannot create another token (`401 auth required`). The seed uses basic auth for that step only.
+- The `access` table holds collaborators and teams with one overall permission. A team with rights per unit
+  has no rows there: its rights come from `team_user`, `team_repo` and `team_unit`. The integrity tests
+  query both.
+- Membership in an organization is hidden from outsiders by default. A test that looks for a private
+  organization in a profile passes for the wrong reason unless the membership is made public first.
 - Tokens in the query string are disabled by default in 29.0.0.
 
 ### Contract
@@ -61,8 +67,8 @@ The targets are a guide. A test that adds no new risk coverage is not written.
 - Only 49 of 270 schemas declare `required`, and none allow `null`. Real responses contain `null` (for
   example `milestone`, `assignee`, `closed_at`) and an undocumented `username` field in `User`.
 - Consequence: a plain ajv check is both too strict (`null`) and too weak (missing or extra fields pass).
-  We validate against the unmodified schema, reject undocumented fields, and keep an explicit list of known
-  deviations with reasons. Anything not on the list fails.
+  We reject undocumented fields and keep an exact list of known differences for each endpoint, explained in
+  [contract deviations](contract-deviations.md). Anything else fails.
 
 ### Database
 
@@ -96,6 +102,8 @@ The targets are a guide. A test that adds no new risk coverage is not written.
   account.
 - Each test creates its own repository or organization through the API with a unique name. A test that changes
   an account creates a throwaway user.
+- Lists and feeds of a shared role account change while parallel tests run, so tests of lists use a throwaway
+  user.
 - Tests never assert global totals. In lists and search they look for their own unique names.
 - Cleanup runs in fixture teardown, which also runs after a failed test. A final sweep by run prefix covers
   a crashed worker, including its tokens.
@@ -109,7 +117,8 @@ The targets are a guide. A test that adds no new risk coverage is not written.
 
 ## 5. Observations to confirm
 
-Seen once during exploration. They become findings only after a test reproduces them.
+Seen during exploration. They become [findings](findings.md) only after they are reproduced and the cause is
+known.
 
 | Observation                                                                                 | Evidence                                                                                               | Next step |
 | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | --------- |

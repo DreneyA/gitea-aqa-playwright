@@ -14,7 +14,7 @@ function* tests(suite, parents = []) {
   const titles = suite.title ? [...parents, suite.title] : parents;
   for (const spec of suite.specs ?? []) {
     for (const test of spec.tests) {
-      yield { status: test.status, name: [test.projectName, ...titles, spec.title].join(' › ') };
+      yield { ...test, name: [test.projectName, ...titles, spec.title].join(' › ') };
     }
   }
   for (const child of suite.suites ?? []) yield* tests(child, titles);
@@ -25,6 +25,7 @@ const named = (status) => all.filter((test) => test.status === status).map(({ na
 const section = (title, names) =>
   names.length > 0 ? `\n### ${title}\n\n${names.map((name) => `- ${name}`).join('\n')}\n` : '';
 
+const knownDefects = all.filter((test) => test.expectedStatus === 'failed').map(({ name }) => name);
 const { expected, unexpected, flaky, skipped, duration } = report.stats;
 const errors = report.errors.length;
 const messages = report.errors.map(
@@ -37,4 +38,4 @@ console.log(`## ${passed ? 'Passed' : 'Failed'}
 | Passed | Failed | Flaky | Skipped | Errors outside tests | Duration |
 |---:|---:|---:|---:|---:|---:|
 | ${expected} | ${unexpected} | ${flaky} | ${skipped} | ${errors} | ${(duration / 1000).toFixed(1)} s |
-${section('Failed', named('unexpected'))}${section('Errors outside tests', messages)}${section('Flaky, not counted as passed', named('flaky'))}`);
+${section('Failed', named('unexpected'))}${section('Errors outside tests', messages)}${section('Flaky, not counted as passed', named('flaky'))}${section('Known Gitea defects, see docs/findings.md', knownDefects)}`);

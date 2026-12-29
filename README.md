@@ -1,11 +1,14 @@
 # gitea-aqa-playwright
 
-Test automation for a self-hosted [Gitea](https://about.gitea.com) 29.0.0: API, UI and data integrity
-checks on Playwright and TypeScript.
+Test automation for a self-hosted [Gitea](https://about.gitea.com) 29.0.0 with Playwright and TypeScript. It
+checks what hurts most in a Git server: who can do what, whether private data stays private, whether the API
+keeps its contract, and whether the database agrees with the API.
 
-**Status: work in progress.** The framework, 4 API tests and 3 UI tests are in place. Coverage of access
-control, privacy and contracts comes next. The plan and the reasons behind it are in the
-[test strategy](docs/test-strategy.md).
+One command starts Gitea and PostgreSQL in Docker, creates the accounts and runs everything. Nothing is
+mocked.
+
+**Status:** API access control, privacy, contract and data integrity are covered. The UI has 3 tests so far.
+Next: UI journeys, accessibility, migration, webhooks, files, load. See the [roadmap](#limits-and-roadmap).
 
 ## Run it
 
@@ -15,18 +18,214 @@ You need Docker with Compose, and Node.js 24 to 26.
 npm ci && npm run e2e
 ```
 
-The command generates secrets, starts Gitea and PostgreSQL, creates the role accounts, installs Chromium
-and runs all tests. `npm run stand:down` removes the stand and its data.
+`npm run stand:down` removes the stand and its data. More commands are [below](#commands).
 
-| Command                              | Purpose                                     |
-| ------------------------------------ | ------------------------------------------- |
-| `npm test`                           | All tests against the running stand         |
-| `npm run test:smoke`                 | Tests tagged `@smoke`                       |
-| `npm run typecheck` / `npm run lint` | Static checks                               |
-| `npm run test:unit`                  | Tests of the framework itself               |
-| `npm run gen:api`                    | Regenerate API types from the running Gitea |
+## Coverage
 
-The tests create and delete data, so they refuse to run against anything but the local stand.
+Counted by `playwright test --list`, not by hand. CI fails if the numbers are outdated.
+
+<!-- begin:coverage -->
+
+| Area                  | What is checked                                                                           |   Tests |
+| --------------------- | ----------------------------------------------------------------------------------------- | ------: |
+| `tests/api/rbac`      | Role × action matrix, token scopes, team visibility, contribution through a fork          |      58 |
+| `tests/api/privacy`   | Private data in direct requests, lists, search, feeds and error texts; foreign ids (IDOR) |      33 |
+| `tests/api/contract`  | Real responses against the OpenAPI document of the running server                         |      24 |
+| `tests/api/integrity` | PostgreSQL after API operations: rights, counters, links, leftovers of deletes            |      19 |
+| `tests/ui`            | Browser journeys: sign-in, repository, issue                                              |       3 |
+| **Total**             |                                                                                           | **137** |
+
+A matrix test checks one action for all 6 roles: 48 tests cover 288 role and action pairs.
+
+<!-- end:coverage -->
+
+## Defects found in Gitea
+
+| Id                            | Defect                                                        | Severity |
+| ----------------------------- | ------------------------------------------------------------- | -------- |
+| [F-01](docs/findings.md#f-01) | Deleting an organization that has repositories returns `500`  | Medium   |
+| [F-02](docs/findings.md#f-02) | Deleting an issue leaves wrong counters on its labels         | Medium   |
+| [F-03](docs/findings.md#f-03) | Deleting an organization leaves rows in three tables          | Low      |
+| [F-04](docs/findings.md#f-04) | Deleting a fork together with its source ends in a deadlock   | Medium   |
+| [F-05](docs/findings.md#f-05) | The activity feed crashes while a repository is being deleted | Low      |
+
+F-01 to F-03 have tests marked with `test.fail`: the assertion states the correct behaviour, and the test
+reports when Gitea fixes it. They are not reported upstream yet. Differences between the API and its
+documentation are listed separately in [contract deviations](docs/contract-deviations.md).
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph tests
+    rbac[RBAC matrix as data]
+    privacy[privacy and IDOR]
+    contract[contract]
+    integrity[data integrity]
+    ui[UI journeys]
+  end
+
+  subgraph framework[src]
+    fixtures[fixtures<br/>roles, test data, cleanup]
+    api[api<br/>typed client, ajv contract]
+    db[db<br/>SELECT only]
+    pages[pages<br/>Page Objects]
+  end
+
+  subgraph docker[Docker Compose, localhost only]
+    gitea[Gitea 29.0.0]
+    postgres[(PostgreSQL 18)]
+  end
+
+  tests --> fixtures
+  fixtures --> api & db & pages
+  api -- REST, one token per role --> gitea
+  pages -- browser --> gitea
+  db -- read-only role --> postgres
+  gitea --> postgres
+  gitea -. OpenAPI document .-> api
+```
+
+## Access matrix
+
+Generated from [`tests/api/rbac/matrix.ts`](tests/api/rbac/matrix.ts), the same data that the tests use.
+Expected values follow the
+[Gitea permission rules](https://docs.gitea.com/usage/access-control/permissions). Someone without access to
+a private repository gets `404`, which hides that it exists. A member with too few rights gets `403`.
+
+### Private repository
+
+<!-- begin:matrix:private-repository -->
+
+| Action                            | admin  | owner  | writer | reader | outsider | anonymous |
+| --------------------------------- | ------ | ------ | ------ | ------ | -------- | --------- |
+| View the repository               | ✅ 200 | ✅ 200 | ✅ 200 | ✅ 200 | ⛔ 404   | ⛔ 404    |
+| Read a file                       | ✅ 200 | ✅ 200 | ✅ 200 | ✅ 200 | ⛔ 404   | ⛔ 404    |
+| Create a file                     | ✅ 201 | ✅ 201 | ✅ 201 | ⛔ 403 | ⛔ 404   | ⛔ 404    |
+| Create a branch                   | ✅ 201 | ✅ 201 | ✅ 201 | ⛔ 403 | ⛔ 404   | ⛔ 404    |
+| Delete a branch                   | ✅ 204 | ✅ 204 | ✅ 204 | ⛔ 403 | ⛔ 404   | ⛔ 404    |
+| List issues                       | ✅ 200 | ✅ 200 | ✅ 200 | ✅ 200 | ⛔ 404   | ⛔ 404    |
+| Open an issue                     | ✅ 201 | ✅ 201 | ✅ 201 | ✅ 201 | ⛔ 404   | ⛔ 404    |
+| Comment on an issue               | ✅ 201 | ✅ 201 | ✅ 201 | ✅ 201 | ⛔ 404   | ⛔ 404    |
+| Close another user's issue        | ✅ 201 | ✅ 201 | ✅ 201 | ⛔ 403 | ⛔ 404   | ⛔ 404    |
+| Lock an issue                     | ✅ 204 | ✅ 204 | ⛔ 403 | ⛔ 403 | ⛔ 404   | ⛔ 404    |
+| Delete an issue                   | ✅ 204 | ✅ 204 | ⛔ 403 | ⛔ 403 | ⛔ 404   | ⛔ 404    |
+| Create a label                    | ✅ 201 | ✅ 201 | ✅ 201 | ⛔ 403 | ⛔ 404   | ⛔ 404    |
+| Label an issue                    | ✅ 200 | ✅ 200 | ✅ 200 | ⛔ 403 | ⛔ 404   | ⛔ 404    |
+| Create a milestone                | ✅ 201 | ✅ 201 | ✅ 201 | ⛔ 403 | ⛔ 404   | ⛔ 404    |
+| Open a pull request from a branch | ✅ 201 | ✅ 201 | ✅ 201 | ⛔ 403 | ⛔ 404   | ⛔ 404    |
+| Review a pull request             | ✅ 200 | ✅ 200 | ✅ 200 | ✅ 200 | ⛔ 404   | ⛔ 404    |
+| Merge a pull request              | ✅ 200 | ✅ 200 | ✅ 200 | ⛔ 405 | ⛔ 404   | ⛔ 404    |
+| Create a release                  | ✅ 201 | ✅ 201 | ✅ 201 | ⛔ 403 | ⛔ 404   | ⛔ 404    |
+| List collaborators                | ✅ 200 | ✅ 200 | ✅ 200 | ✅ 200 | ⛔ 404   | ⛔ 404    |
+| Add a collaborator                | ✅ 204 | ✅ 204 | ⛔ 403 | ⛔ 403 | ⛔ 404   | ⛔ 404    |
+| List webhooks                     | ✅ 200 | ✅ 200 | ⛔ 403 | ⛔ 403 | ⛔ 404   | ⛔ 404    |
+| Create a webhook                  | ✅ 201 | ✅ 201 | ⛔ 403 | ⛔ 403 | ⛔ 404   | ⛔ 404    |
+| List deploy keys                  | ✅ 200 | ✅ 200 | ⛔ 403 | ⛔ 403 | ⛔ 404   | ⛔ 404    |
+| Protect a branch                  | ✅ 201 | ✅ 201 | ⛔ 403 | ⛔ 403 | ⛔ 404   | ⛔ 404    |
+| Change repository settings        | ✅ 200 | ✅ 200 | ⛔ 403 | ⛔ 403 | ⛔ 404   | ⛔ 404    |
+| Transfer the repository           | ✅ 202 | ✅ 201 | ⛔ 403 | ⛔ 403 | ⛔ 404   | ⛔ 404    |
+| Delete the repository             | ✅ 204 | ✅ 204 | ⛔ 403 | ⛔ 403 | ⛔ 404   | ⛔ 404    |
+
+<!-- end:matrix:private-repository -->
+
+<details>
+<summary>Public repository, private organization, site administration</summary>
+
+### Public repository
+
+<!-- begin:matrix:public-repository -->
+
+| Action                | admin  | owner  | writer | reader | outsider | anonymous |
+| --------------------- | ------ | ------ | ------ | ------ | -------- | --------- |
+| Read a file           | ✅ 200 | ✅ 200 | ✅ 200 | ✅ 200 | ✅ 200   | ✅ 200    |
+| Open an issue         | ✅ 201 | ✅ 201 | ✅ 201 | ✅ 201 | ✅ 201   | ⛔ 401    |
+| Create a file         | ✅ 201 | ✅ 201 | ✅ 201 | ⛔ 403 | ⛔ 403   | ⛔ 401    |
+| Merge a pull request  | ✅ 200 | ✅ 200 | ✅ 200 | ⛔ 405 | ⛔ 405   | ⛔ 401    |
+| List webhooks         | ✅ 200 | ✅ 200 | ⛔ 403 | ⛔ 403 | ⛔ 403   | ⛔ 401    |
+| Delete the repository | ✅ 204 | ✅ 204 | ⛔ 403 | ⛔ 403 | ⛔ 403   | ⛔ 401    |
+
+<!-- end:matrix:public-repository -->
+
+### Private organization
+
+The writer and the reader are members through different teams. The private team belongs to the writer.
+
+<!-- begin:matrix:organization -->
+
+| Action                       | admin  | owner  | writer | reader | outsider | anonymous |
+| ---------------------------- | ------ | ------ | ------ | ------ | -------- | --------- |
+| View the organization        | ✅ 200 | ✅ 200 | ✅ 200 | ✅ 200 | ⛔ 404   | ⛔ 404    |
+| List members                 | ✅ 200 | ✅ 200 | ✅ 200 | ✅ 200 | ⛔ 404   | ⛔ 404    |
+| View a private team          | ✅ 200 | ✅ 200 | ✅ 200 | ⛔ 403 | ⛔ 404   | ⛔ 404    |
+| Create a team                | ✅ 201 | ✅ 201 | ⛔ 403 | ⛔ 403 | ⛔ 404   | ⛔ 404    |
+| Add a team member            | ✅ 204 | ✅ 204 | ⛔ 403 | ⛔ 403 | ⛔ 404   | ⛔ 404    |
+| Create a repository          | ✅ 201 | ✅ 201 | ⛔ 403 | ⛔ 403 | ⛔ 404   | ⛔ 404    |
+| List webhooks                | ✅ 200 | ✅ 200 | ⛔ 403 | ⛔ 403 | ⛔ 404   | ⛔ 404    |
+| Change organization settings | ✅ 200 | ✅ 200 | ⛔ 403 | ⛔ 403 | ⛔ 404   | ⛔ 404    |
+| Delete the organization      | ✅ 204 | ✅ 204 | ⛔ 403 | ⛔ 403 | ⛔ 404   | ⛔ 404    |
+
+<!-- end:matrix:organization -->
+
+### Site administration
+
+Every role uses a token with the `write:admin` scope, so only the role can cause a `403`.
+
+<!-- begin:matrix:site -->
+
+| Action               | admin  | owner  | writer | reader | outsider | anonymous |
+| -------------------- | ------ | ------ | ------ | ------ | -------- | --------- |
+| List users           | ✅ 200 | ⛔ 403 | ⛔ 403 | ⛔ 403 | ⛔ 403   | ⛔ 401    |
+| List email addresses | ✅ 200 | ⛔ 403 | ⛔ 403 | ⛔ 403 | ⛔ 403   | ⛔ 401    |
+| List organizations   | ✅ 200 | ⛔ 403 | ⛔ 403 | ⛔ 403 | ⛔ 403   | ⛔ 401    |
+| List system webhooks | ✅ 200 | ⛔ 403 | ⛔ 403 | ⛔ 403 | ⛔ 403   | ⛔ 401    |
+| Make a user an admin | ✅ 200 | ⛔ 403 | ⛔ 403 | ⛔ 403 | ⛔ 403   | ⛔ 401    |
+| Delete a user        | ✅ 204 | ⛔ 403 | ⛔ 403 | ⛔ 403 | ⛔ 403   | ⛔ 401    |
+
+<!-- end:matrix:site -->
+
+</details>
+
+## Decisions and trade-offs
+
+- **A `403` can lie.** Gitea returns `403` for a weak role and also for a narrow token scope. A role test with
+  a narrow token passes even if the role check is broken. The API client therefore throws on a scope error,
+  and scopes have their own tests.
+- **SQL only for what the API cannot show**: stored rights, counters, rows left after a delete. The schema has
+  no foreign keys, so a forgotten table is a real risk. The tests find dependent tables by column name, and a
+  table added by a future version is checked too. The database role can only read.
+- **The contract check is strict, and its exceptions are explicit.** The published schemas have no nullable
+  fields and allow any extra field. Loosening the check would hide problems, so each endpoint lists its exact
+  known differences.
+- **Every test creates its own data** and deletes it, also after a failure. A final sweep covers a crashed
+  worker. The price is a slower suite, the gain is any order and full parallelism.
+- **A private object is searched for twice**: by someone who has access, then by someone who has not. An empty
+  list proves nothing if the search is broken for everybody.
+- **The tests refuse to run against anything but the local stand.** They create and delete data.
+- **A flaky test fails the run.** It is listed separately in the job summary and does not count as a pass.
+
+Risks, priorities and what is left out on purpose: [test strategy](docs/test-strategy.md).
+
+## Commands
+
+| Command                              | Purpose                                            |
+| ------------------------------------ | -------------------------------------------------- |
+| `npm run e2e`                        | Start the stand, install Chromium, run all tests   |
+| `npm test`                           | All tests against the running stand                |
+| `npm run test:smoke`                 | Tests tagged `@smoke`                              |
+| `npm run test:unit`                  | Tests of the framework itself                      |
+| `npm run typecheck` / `npm run lint` | Static checks                                      |
+| `npm run gen:api`                    | Regenerate API types from the running Gitea        |
+| `npm run docs:update`                | Regenerate the tables of this page                 |
+| `npm run stand:up` / `stand:down`    | Start the stand / remove it together with its data |
+
+## Limits and roadmap
+
+- One Gitea version, one database. SSH, LDAP, OAuth, packages, Actions and LFS are out of scope.
+- The contract check cannot notice a missing field where the document declares no required fields: 221 of 270
+  schemas.
+- Next: UI journeys with accessibility and visual checks, races, migration, webhooks, file uploads, and a k6
+  load test with measured thresholds.
 
 ---
 
