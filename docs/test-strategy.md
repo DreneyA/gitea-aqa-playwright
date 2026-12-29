@@ -1,7 +1,7 @@
 # Test strategy
 
 Target: Gitea 29.0.0 with PostgreSQL 18.7, started locally from [`compose.yaml`](../compose.yaml).
-Status: stage 0. The stand runs, no automated tests exist yet. Numbers marked "target" are plans, not results.
+Status: stage 1. The framework and the first 6 tests exist. Numbers marked "target" are plans, not results.
 
 Facts below were checked on 2026-12-29 against the running instance, its `/openapi3.v1.json`, the live
 database schema and the `v29.0.0` source tag.
@@ -11,19 +11,19 @@ database schema and the `v29.0.0` source tag.
 Gitea stores private source code and decides who may change it. The worst failures are silent: a wrong
 person reads or writes something and nobody sees an error. That sets the order.
 
-| # | Risk | Impact | Priority | Main layer |
-|---|---|---|---|---|
-| R1 | A role can do more than it should | Unauthorised code change | P0 | API, data-driven matrix |
-| R2 | Private data leaks through direct access, lists, search or error text | Confidentiality loss | P0 | API |
-| R3 | Data is inconsistent after an operation (permissions, counters, orphan rows) | Slow, hidden corruption | P0 | API + SQL |
-| R4 | Merge or branch protection can be bypassed, or breaks under concurrency | Unreviewed code in `main` | P0 | API + UI |
-| R5 | A malicious upload runs in another user's browser | Account takeover | P1 | API + UI |
-| R6 | A migration loses data or leaves a partial result | Data loss | P1 | API + SQL |
-| R7 | Webhooks are lost, unsigned, or reach an internal host | Broken integrations, SSRF | P1 | API + receiver |
-| R8 | The API response differs from its published contract | Broken clients | P1 | API + schema |
-| R9 | A core user journey is broken in the browser | Users are blocked | P1 | UI |
-| R10 | Pages are unusable with assistive technology | Users are excluded | P2 | UI + axe |
-| R11 | Response time regresses | Slow product | P2 | k6 |
+| #   | Risk                                                                         | Impact                    | Priority | Main layer              |
+| --- | ---------------------------------------------------------------------------- | ------------------------- | -------- | ----------------------- |
+| R1  | A role can do more than it should                                            | Unauthorised code change  | P0       | API, data-driven matrix |
+| R2  | Private data leaks through direct access, lists, search or error text        | Confidentiality loss      | P0       | API                     |
+| R3  | Data is inconsistent after an operation (permissions, counters, orphan rows) | Slow, hidden corruption   | P0       | API + SQL               |
+| R4  | Merge or branch protection can be bypassed, or breaks under concurrency      | Unreviewed code in `main` | P0       | API + UI                |
+| R5  | A malicious upload runs in another user's browser                            | Account takeover          | P1       | API + UI                |
+| R6  | A migration loses data or leaves a partial result                            | Data loss                 | P1       | API + SQL               |
+| R7  | Webhooks are lost, unsigned, or reach an internal host                       | Broken integrations, SSRF | P1       | API + receiver          |
+| R8  | The API response differs from its published contract                         | Broken clients            | P1       | API + schema            |
+| R9  | A core user journey is broken in the browser                                 | Users are blocked         | P1       | UI                      |
+| R10 | Pages are unusable with assistive technology                                 | Users are excluded        | P2       | UI + axe                |
+| R11 | Response time regresses                                                      | Slow product              | P2       | k6                      |
 
 ## 2. Test layers
 
@@ -45,8 +45,8 @@ The targets are a guide. A test that adds no new risk coverage is not written.
 - An outsider and an anonymous user get `404 not found` for a private repository. The body is identical to
   the one for a repository that does not exist. Members without enough rights get `403`. Tests assert the
   difference, because a `403` for an outsider would confirm that the repository exists.
-- **Scope trap.** `GET /admin/users` with a normal token returns `403` because of the *token scope*, not the
-  *role*. A role test written that way passes even if the role check is broken. A non-admin can create a
+- **Scope trap.** `GET /admin/users` with a normal token returns `403` because of the _token scope_, not the
+  _role_. A role test written that way passes even if the role check is broken. A non-admin can create a
   token with `write:admin` and still gets `403 user should be the site admin`. Role tests therefore always
   use a token whose scope is sufficient, and scopes get their own tests.
 - A token cannot create another token (`401 auth required`). The seed uses basic auth for that step only.
@@ -97,7 +97,12 @@ The targets are a guide. A test that adds no new risk coverage is not written.
   an account creates a throwaway user.
 - Tests never assert global totals. In lists and search they look for their own unique names.
 - Cleanup runs in fixture teardown, which also runs after a failed test. A final sweep by run prefix covers
-  a crashed worker.
+  a crashed worker, including its tokens.
+- Gitea preselects the last used visibility in the new repository form, which would make a UI test depend on
+  test order. The stand sets `DEFAULT_PRIVATE: public`.
+- Traces are CI artifacts. Passwords never pass through Playwright's traced requests, and sign-in runs
+  without a trace. Traces do contain access tokens and session cookies. They are valid only on a stand that
+  is destroyed with the CI job.
 - The base URL guard accepts only `localhost`, `127.0.0.1`, `[::1]` and the compose host. Anything else stops
   the run before the first request.
 
@@ -105,28 +110,28 @@ The targets are a guide. A test that adds no new risk coverage is not written.
 
 Seen once during exploration. They become findings only after a test reproduces them.
 
-| Observation | Evidence | Next step |
-|---|---|---|
-| Parallel merge of one PR: one request returns `200`, the others `500` with an empty message | 8 of 8 attempts with 3 parallel requests. Data stayed correct. Log: `PullRequest[n] already merged` | Stage 3 |
-| Migration from Gitea with an invalid token returns `500` with an empty message | `IsAuthenticationError` handles GitHub and Bitbucket errors but not Gitea ones, which would give `422` | Stage 4 |
-| A failed migration leaves an empty repository that blocks a retry under the same name | Seen for an invalid token and a missing source. May be intended for the retry page in the UI | Stage 4 |
+| Observation                                                                                 | Evidence                                                                                               | Next step |
+| ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | --------- |
+| Parallel merge of one PR: one request returns `200`, the others `500` with an empty message | 8 of 8 attempts with 3 parallel requests. Data stayed correct. Log: `PullRequest[n] already merged`    | Stage 3   |
+| Migration from Gitea with an invalid token returns `500` with an empty message              | `IsAuthenticationError` handles GitHub and Bitbucket errors but not Gitea ones, which would give `422` | Stage 4   |
+| A failed migration leaves an empty repository that blocks a retry under the same name       | Seen for an invalid token and a missing source. May be intended for the retry page in the UI           | Stage 4   |
 
 A suspected vulnerability is never committed here. It is reported privately under Gitea's
 [SECURITY.md](https://github.com/go-gitea/gitea/blob/v29.0.0/SECURITY.md).
 
 ## 6. What we do not test, and why
 
-| Out of scope | Reason |
-|---|---|
-| Git internals, rendering of every markup format | Covered by upstream unit tests, low value from outside |
+| Out of scope                                        | Reason                                                                                          |
+| --------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Git internals, rendering of every markup format     | Covered by upstream unit tests, low value from outside                                          |
 | Actions, packages, LFS, wiki, projects, merge queue | Large separate products. Depth in access control is worth more than thin coverage of everything |
-| SSH access | Needs its own key and transport setup. Permissions are checked over HTTP |
-| LDAP, OAuth, SMTP, passkeys | External identity systems would test our mocks rather than Gitea |
-| MySQL, MSSQL, SQLite | One database keeps SQL checks precise |
-| Upgrade between Gitea versions | Needs a data set per version. Valuable, but a separate project |
-| Full regression in Firefox and WebKit | They run `@smoke` only. Most risks here are on the server |
-| Stress and capacity testing | A laptop or CI runner gives no meaningful capacity numbers |
-| Any server other than the local stand | Not ours to test |
+| SSH access                                          | Needs its own key and transport setup. Permissions are checked over HTTP                        |
+| LDAP, OAuth, SMTP, passkeys                         | External identity systems would test our mocks rather than Gitea                                |
+| MySQL, MSSQL, SQLite                                | One database keeps SQL checks precise                                                           |
+| Upgrade between Gitea versions                      | Needs a data set per version. Valuable, but a separate project                                  |
+| Full regression in Firefox and WebKit               | They run `@smoke` only. Most risks here are on the server                                       |
+| Stress and capacity testing                         | A laptop or CI runner gives no meaningful capacity numbers                                      |
+| Any server other than the local stand               | Not ours to test                                                                                |
 
 ## 7. Quality gate
 
@@ -140,6 +145,7 @@ A suspected vulnerability is never committed here. It is reported privately unde
 ```text
 compose.yaml            Stand: Gitea, PostgreSQL, later the webhook receiver
 docker/postgres/        Read-only database role
+.github/                CI workflows and the shared setup action
 scripts/                Environment setup, seed, PR impact
 src/config/             Environment validation and the base URL guard
 src/api/                Typed client and generated OpenAPI types
@@ -157,7 +163,7 @@ docs/                   Strategy, findings, contract deviations
 ## 9. Tooling constraints
 
 - TypeScript stays on 6.0.x. The latest is 7.1.2, but `typescript-eslint` 8.79.0 supports versions below 6.1.0.
-- `openapi-typescript` 7.13.0 declares TypeScript 5 as its peer. It is used only to generate a committed
-  file, so it will run isolated from the project compiler.
+- `openapi-typescript` 7.13.0 declares TypeScript 5 as its peer. It works with 6.0.3, so `package.json`
+  overrides the peer. The generated file is committed, and CI fails if it differs from the running Gitea.
 - k6 and visual snapshots run in Linux containers, so results do not depend on the host system.
 - Images are pinned by version and digest.
