@@ -51,6 +51,8 @@ services:
       GITEA__egress_0X2E_scopes_0X2E_migrations_0X2E_allow_0X2E_self__RESOLVE_CIDRS: loopback
       # Gitea defaults to disabled, the image template to enabled. Explicit, because sign-up is tested.
       GITEA__service__DISABLE_REGISTRATION: 'false'
+      # The default is "last": the form would depend on which test ran before.
+      GITEA__repository__DEFAULT_PRIVATE: public
       # 1 MB keeps the size-limit tests fast.
       GITEA__attachment__MAX_SIZE: '1'
     ports:
