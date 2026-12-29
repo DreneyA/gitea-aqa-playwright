@@ -17,9 +17,25 @@ function required(name: string): string {
   return value;
 }
 
+/** The database checks are read-only, but they still must not reach a foreign server. */
+function databaseHost(): string {
+  const host = process.env.QA_DB_HOST ?? '127.0.0.1';
+  if (host !== '127.0.0.1' && host !== 'postgres') {
+    throw new Error(`Refusing to use the database on "${host}". Allowed: 127.0.0.1, postgres.`);
+  }
+  return host;
+}
+
 export const env = {
   baseUrl: assertLocalTarget(required('BASE_URL')).origin,
   adminUser: required('GITEA_ADMIN_USER'),
   adminPassword: required('GITEA_ADMIN_PASSWORD'),
   usersPassword: required('QA_USERS_PASSWORD'),
+  database: {
+    host: databaseHost(),
+    port: Number(required('QA_DB_PORT')),
+    database: 'gitea',
+    user: required('QA_DB_USER'),
+    password: required('QA_DB_PASSWORD'),
+  },
 } as const;

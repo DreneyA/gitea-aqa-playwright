@@ -1,9 +1,28 @@
-import type { APIRequestContext } from '@playwright/test';
-import type { ApiErrorBody, Method, PathFor, RequestOptions, SuccessBody } from './types.ts';
+import type { APIRequestContext, APIResponse } from '@playwright/test';
+import type {
+  ApiErrorBody,
+  Method,
+  PathFor,
+  RepositoryRef,
+  RequestOptions,
+  Schemas,
+  SuccessBody,
+} from './types.ts';
 
 export interface ApiResult<T> {
   readonly status: number;
   readonly body: T | ApiErrorBody;
+}
+
+export interface ClientOptions {
+  /** Return a 403 caused by the token scope instead of throwing. Only for tests of the scopes. */
+  readonly returnScopeErrors?: boolean;
+}
+
+export interface UploadedFile {
+  readonly name: string;
+  readonly mimeType: string;
+  readonly buffer: Buffer;
 }
 
 interface RawOptions {
@@ -11,6 +30,8 @@ interface RawOptions {
   query?: Record<string, unknown>;
   body?: unknown;
 }
+
+type FetchOptions = NonNullable<Parameters<APIRequestContext['fetch']>[1]> & { method: string };
 
 const API_PREFIX = '/api/v1';
 
@@ -51,9 +72,11 @@ function parseBody(text: string): unknown {
 /** Typed access to the Gitea REST API for one identity. */
 export class GiteaClient {
   readonly #context: APIRequestContext;
+  readonly #returnScopeErrors: boolean;
 
-  constructor(context: APIRequestContext) {
+  constructor(context: APIRequestContext, { returnScopeErrors = false }: ClientOptions = {}) {
     this.#context = context;
+    this.#returnScopeErrors = returnScopeErrors;
   }
 
   /** Sends a request and returns any status. For tests that check the status. */
@@ -63,15 +86,14 @@ export class GiteaClient {
     options: RequestOptions<M, P>,
   ): Promise<ApiResult<SuccessBody<M, P>>> {
     const raw = options as RawOptions;
-    const response = await this.#context.fetch(buildUrl(path, raw), {
+    const response = await this.#fetch(buildUrl(path, raw), {
       method: method.toUpperCase(),
-      // The base URL guard checks the first host only, so a redirect must not be followed.
-      maxRedirects: 0,
       ...(raw.body === undefined ? {} : { data: raw.body }),
     });
     const status = response.status();
-    const body = parseBody(await response.text()) as SuccessBody<M, P> | ApiErrorBody;
-    if (status === 403 && JSON.stringify(body).includes(SCOPE_ERROR)) {
+    const text = await response.text();
+    const body = parseBody(text) as SuccessBody<M, P> | ApiErrorBody;
+    if (!this.#returnScopeErrors && status === 403 && text.includes(SCOPE_ERROR)) {
       throw new Error(
         `The token lacks a scope for ${method.toUpperCase()} ${path}: ${JSON.stringify(body)}`,
       );
@@ -94,7 +116,35 @@ export class GiteaClient {
     return body as SuccessBody<M, P>;
   }
 
+  /** Attaches a file to an issue. The typed methods cover JSON bodies only. */
+  async attach(
+    issue: RepositoryRef & { index: number },
+    file: UploadedFile,
+  ): Promise<ApiResult<Schemas['Attachment']>> {
+    const url = buildUrl('/repos/{owner}/{repo}/issues/{index}/assets', { path: { ...issue } });
+    const response = await this.#fetch(url, { method: 'POST', multipart: { attachment: file } });
+    const body = parseBody(await response.text()) as Schemas['Attachment'] | ApiErrorBody;
+    return { status: response.status(), body };
+  }
+
+  /** Reads a page or a file outside the API, for example an attachment. Returns the status only. */
+  async statusOf(url: string): Promise<number> {
+    return (await this.#fetch(url, { method: 'GET' })).status();
+  }
+
   async dispose(): Promise<void> {
     await this.#context.dispose();
+  }
+
+  async #fetch(url: string, options: FetchOptions): Promise<APIResponse> {
+    try {
+      // The base URL guard checks the first host only, so a redirect must not be followed.
+      return await this.#context.fetch(url, { ...options, maxRedirects: 0 });
+    } catch (error) {
+      // Playwright appends a call log with the Authorization header. It must not reach a report.
+      const [reason] = String(error).split('\n');
+      // eslint-disable-next-line preserve-caught-error -- the cause carries the same header
+      throw new Error(`${options.method} ${url} failed: ${reason}`);
+    }
   }
 }

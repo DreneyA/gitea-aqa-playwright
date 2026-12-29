@@ -16,6 +16,8 @@
     "typecheck": "tsc",
     "lint": "eslint . --max-warnings=0 && prettier --check .",
     "format": "prettier --write .",
+    "docs:update": "node scripts/init-env.mjs && node scripts/update-docs.ts",
+    "docs:check": "npm run docs:update -- --check",
     "gen:api": "openapi-typescript http://localhost:3300/openapi3.v1.json -o src/api/schema.gen.d.ts"
   },
   "overrides": {
@@ -27,9 +29,13 @@
     "@eslint/js": "10.0.1",
     "@playwright/test": "1.66.1",
     "@types/node": "24.19.5",
+    "@types/pg": "8.23.1",
+    "ajv": "8.21.0",
+    "ajv-formats": "3.0.1",
     "eslint": "10.17.0",
     "eslint-plugin-playwright": "2.12.3",
     "openapi-typescript": "7.13.0",
+    "pg": "8.23.1",
     "prettier": "3.10.3",
     "typescript": "6.0.3",
     "typescript-eslint": "8.79.0"

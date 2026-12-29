@@ -1,6 +1,6 @@
 import { request } from '@playwright/test';
 import { env } from '../config/env.ts';
-import { GiteaClient } from './client.ts';
+import { GiteaClient, type ClientOptions } from './client.ts';
 
 export type Credentials =
   | { kind: 'token'; token: string }
@@ -20,10 +20,13 @@ function authorization(credentials: Credentials): Record<string, string> {
   }
 }
 
-export async function openClient(credentials: Credentials): Promise<GiteaClient> {
+export async function openClient(
+  credentials: Credentials,
+  options: ClientOptions = {},
+): Promise<GiteaClient> {
   const context = await request.newContext({
     baseURL: env.baseUrl,
     extraHTTPHeaders: { Accept: 'application/json', ...authorization(credentials) },
   });
-  return new GiteaClient(context);
+  return new GiteaClient(context, options);
 }

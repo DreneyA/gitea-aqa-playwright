@@ -1,42 +1,48 @@
 import type { GiteaClient } from '../api/client.ts';
 import type { RepositoryRef } from '../api/types.ts';
 import { uniqueName } from '../builders/names.ts';
-import { accounts, type AccountRole } from '../config/roles.ts';
+import { accounts, type AccountRole, type Role } from '../config/roles.ts';
 import { runCleanup } from './cleanup.ts';
 
 type Permission = 'read' | 'write' | 'admin';
 
 interface CreateOptions {
   readonly private?: boolean;
+  /** Who creates and owns the repository. */
+  readonly as?: AccountRole;
+  /** Create the repository in this organization instead of the owner's account. */
+  readonly org?: string;
   readonly collaborators?: Partial<Record<AccountRole, Permission>>;
 }
 
 /** Creates repositories for one test and deletes them when the test ends, passed or failed. */
 export class RepositoryFactory {
-  readonly #owner: GiteaClient;
+  readonly #api: Readonly<Record<Role, GiteaClient>>;
   readonly #created: RepositoryRef[] = [];
 
-  constructor(owner: GiteaClient) {
-    this.#owner = owner;
+  constructor(api: Readonly<Record<Role, GiteaClient>>) {
+    this.#api = api;
   }
 
   /** Reserves a unique name for a repository that the test creates itself, for example in the UI. */
-  reserve(): RepositoryRef {
-    const ref = { owner: accounts.owner.username, repo: uniqueName('repo') };
+  reserve(owner: string = accounts.owner.username): RepositoryRef {
+    const ref = { owner, repo: uniqueName('repo') };
     this.#created.push(ref);
     return ref;
   }
 
-  async create({
-    private: isPrivate = true,
-    collaborators = {},
-  }: CreateOptions = {}): Promise<RepositoryRef> {
-    const ref = this.reserve();
-    await this.#owner.call('post', '/user/repos', {
-      body: { name: ref.repo, private: isPrivate, auto_init: true, default_branch: 'main' },
-    });
+  async create(options: CreateOptions = {}): Promise<RepositoryRef> {
+    const { private: isPrivate = true, as = 'owner', org, collaborators = {} } = options;
+    const client = this.#api[as];
+    const ref = this.reserve(org ?? accounts[as].username);
+    const body = { name: ref.repo, private: isPrivate, auto_init: true, default_branch: 'main' };
+    if (org) {
+      await client.call('post', '/orgs/{org}/repos', { path: { org }, body });
+    } else {
+      await client.call('post', '/user/repos', { body });
+    }
     for (const [role, permission] of Object.entries(collaborators)) {
-      await this.#owner.call('put', '/repos/{owner}/{repo}/collaborators/{collaborator}', {
+      await client.call('put', '/repos/{owner}/{repo}/collaborators/{collaborator}', {
         path: { ...ref, collaborator: accounts[role as AccountRole].username },
         body: { permission },
       });
@@ -45,12 +51,29 @@ export class RepositoryFactory {
   }
 
   async cleanup(): Promise<void> {
-    await runCleanup(this.#created.map((ref) => () => this.#delete(ref)));
+    // One at a time: deleting a fork together with its source ends in a database deadlock,
+    // see docs/findings.md F-04.
+    await runCleanup([
+      async () => {
+        for (const ref of this.#created) await this.#delete(ref);
+      },
+    ]);
   }
 
-  async #delete(ref: RepositoryRef): Promise<void> {
-    const { status } = await this.#owner.send('delete', '/repos/{owner}/{repo}', { path: ref });
+  async #delete({ owner, repo }: RepositoryRef): Promise<void> {
+    const admin = this.#api.admin;
+    const { status } = await admin.send('delete', '/repos/{owner}/{repo}', {
+      path: { owner, repo },
+    });
     // 404: the test deleted the repository itself or failed before creating it.
-    if (status !== 204 && status !== 404) throw new Error(`${ref.owner}/${ref.repo}: ${status}`);
+    if (status === 204 || status === 404) return;
+    // 301: the test transferred it. The name is unique, so a search finds the new owner.
+    if (status !== 301) throw new Error(`${owner}/${repo}: ${status}`);
+    const moved = await admin.call('get', '/repos/search', { query: { q: repo } });
+    for (const { owner: newOwner } of moved.data ?? []) {
+      await admin.call('delete', '/repos/{owner}/{repo}', {
+        path: { owner: newOwner?.login ?? '', repo },
+      });
+    }
   }
 }

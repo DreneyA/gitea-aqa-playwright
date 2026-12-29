@@ -50,7 +50,12 @@ export default defineConfig(
   {
     // Fixtures use "use", which is Playwright's callback and not a test.
     files: ['src/fixtures/**/*.ts'],
-    rules: { 'playwright/no-standalone-expect': 'off', 'no-empty-pattern': 'off' },
+    rules: {
+      'playwright/no-standalone-expect': 'off',
+      'no-empty-pattern': 'off',
+      // "_" names a fixture that is requested only for its teardown order.
+      '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_$' }],
+    },
   },
   {
     files: ['src/pages/**/*.ts'],

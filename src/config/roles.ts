@@ -12,26 +12,30 @@ export interface Account {
 }
 
 /**
- * Writer, reader and outsider get the same scopes on purpose. If the reader had a read-only token,
- * a 403 would prove the scope check and say nothing about the role check.
+ * Every role gets the same scopes: exactly the areas that the role tests touch. If the reader had a
+ * narrower token, a 403 would prove the scope check and say nothing about the role check.
  */
-const MEMBER_SCOPES = ['write:repository', 'write:issue'] as const satisfies TokenScope[];
+const ROLE_SCOPES = [
+  'write:issue',
+  'write:organization',
+  'write:repository',
+  'write:user',
+] as const satisfies TokenScope[];
 
 export const accounts: Readonly<Record<AccountRole, Account>> = {
   admin: {
     username: env.adminUser,
     password: env.adminPassword,
-    scopes: ['write:admin', 'write:repository'],
+    scopes: [...ROLE_SCOPES, 'write:admin'],
   },
   owner: {
     username: 'aqa-owner',
     password: env.usersPassword,
-    // Gitea requires write:user in addition to write:repository to create a personal repository.
-    scopes: [...MEMBER_SCOPES, 'write:user'],
+    scopes: ROLE_SCOPES,
   },
-  writer: { username: 'aqa-writer', password: env.usersPassword, scopes: MEMBER_SCOPES },
-  reader: { username: 'aqa-reader', password: env.usersPassword, scopes: MEMBER_SCOPES },
-  outsider: { username: 'aqa-outsider', password: env.usersPassword, scopes: MEMBER_SCOPES },
+  writer: { username: 'aqa-writer', password: env.usersPassword, scopes: ROLE_SCOPES },
+  reader: { username: 'aqa-reader', password: env.usersPassword, scopes: ROLE_SCOPES },
+  outsider: { username: 'aqa-outsider', password: env.usersPassword, scopes: ROLE_SCOPES },
 };
 
 export const accountRoles = Object.keys(accounts) as AccountRole[];
