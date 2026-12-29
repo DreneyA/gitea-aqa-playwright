@@ -1,0 +1,13 @@
+{
+  "name": "gitea-aqa-playwright",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "stand:up": "node scripts/init-env.mjs && docker compose up -d --wait",
+    "stand:down": "docker compose down -v"
+  }
+}

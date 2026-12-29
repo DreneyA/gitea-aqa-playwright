@@ -1,0 +1,68 @@
+name: gitea-aqa
+
+services:
+  postgres:
+    image: postgres:18.7-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
+    environment:
+      POSTGRES_DB: gitea
+      POSTGRES_USER: gitea
+      POSTGRES_PASSWORD: ${GITEA_DB_PASSWORD:?Run "npm run stand:up", it generates .env}
+      QA_DB_USER: ${QA_DB_USER:?Run "npm run stand:up", it generates .env}
+      QA_DB_PASSWORD: ${QA_DB_PASSWORD:?Run "npm run stand:up", it generates .env}
+    ports:
+      - '127.0.0.1:${QA_DB_PORT:-54329}:5432'
+    volumes:
+      # PostgreSQL 18 images keep PGDATA in a versioned subdirectory of this path.
+      - postgres-data:/var/lib/postgresql
+      - ./docker/postgres/10-readonly-role.sh:/docker-entrypoint-initdb.d/10-readonly-role.sh:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U gitea -d gitea']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  gitea:
+    image: docker.gitea.com/gitea:29.0.0@sha256:33bc0c980fc8e4b4760f14b4c0beeed6c0539127f8c14d7b1a474091b54b2605
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      GITEA__database__DB_TYPE: postgres
+      GITEA__database__HOST: postgres:5432
+      GITEA__database__NAME: gitea
+      GITEA__database__USER: gitea
+      GITEA__database__PASSWD: ${GITEA_DB_PASSWORD}
+      GITEA__security__INSTALL_LOCK: 'true'
+      GITEA__security__SECRET_KEY: ${GITEA_SECRET_KEY:?Run "npm run stand:up", it generates .env}
+      # Same port inside and outside: ROOT_URL is valid for the browser on the host
+      # and for Gitea itself, which calls its own public URL during a self-migration.
+      GITEA__server__HTTP_PORT: '3300'
+      GITEA__server__ROOT_URL: http://localhost:3300/
+      GITEA__server__DISABLE_SSH: 'true'
+      GITEA__server__START_SSH_SERVER: 'false'
+      # Outgoing requests: private targets are denied by default in 29.0.0 ([egress], mode "lax").
+      # Each scope opens exactly one host and one port. _0X2E_ is an escaped dot.
+      # In lax mode a rule with DOMAINS alone never matches a private address: RESOLVE_CIDRS is required.
+      GITEA__egress_0X2E_scopes_0X2E_webhook_0X2E_allow_0X2E_receiver__DOMAINS: webhook-receiver
+      GITEA__egress_0X2E_scopes_0X2E_webhook_0X2E_allow_0X2E_receiver__PORTS: '8080'
+      GITEA__egress_0X2E_scopes_0X2E_webhook_0X2E_allow_0X2E_receiver__RESOLVE_CIDRS: private
+      GITEA__egress_0X2E_scopes_0X2E_migrations_0X2E_allow_0X2E_self__DOMAINS: localhost
+      GITEA__egress_0X2E_scopes_0X2E_migrations_0X2E_allow_0X2E_self__PORTS: '3300'
+      GITEA__egress_0X2E_scopes_0X2E_migrations_0X2E_allow_0X2E_self__RESOLVE_CIDRS: loopback
+      # Gitea defaults to disabled, the image template to enabled. Explicit, because sign-up is tested.
+      GITEA__service__DISABLE_REGISTRATION: 'false'
+      # 1 MB keeps the size-limit tests fast.
+      GITEA__attachment__MAX_SIZE: '1'
+    ports:
+      - '127.0.0.1:3300:3300'
+    volumes:
+      - gitea-data:/data
+    healthcheck:
+      test: ['CMD', 'curl', '-fsS', 'http://localhost:3300/api/healthz']
+      interval: 3s
+      timeout: 5s
+      retries: 40
+
+volumes:
+  postgres-data:
+  gitea-data:
