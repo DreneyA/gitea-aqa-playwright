@@ -1,0 +1,70 @@
+import js from '@eslint/js';
+import playwright from 'eslint-plugin-playwright';
+import tseslint from 'typescript-eslint';
+
+export default tseslint.config(
+  { ignores: ['node_modules/', 'playwright-report/', 'test-results/', 'src/api/schema.gen.d.ts'] },
+  js.configs.recommended,
+  {
+    files: ['**/*.ts'],
+    extends: [tseslint.configs.strictTypeChecked],
+    languageOptions: { parserOptions: { projectService: true } },
+    rules: {
+      '@typescript-eslint/no-floating-promises': [
+        'error',
+        { allowForKnownSafeCalls: [{ from: 'package', name: 'test', package: 'node:test' }] },
+      ],
+      '@typescript-eslint/restrict-template-expressions': ['error', { allowNumber: true }],
+    },
+  },
+  {
+    files: ['**/*.mjs'],
+    languageOptions: { globals: { console: 'readonly', process: 'readonly', URL: 'readonly' } },
+  },
+  {
+    files: ['tests/**/*.ts', 'src/pages/**/*.ts', 'src/fixtures/**/*.ts'],
+    extends: [playwright.configs['flat/recommended']],
+    rules: {
+      'playwright/no-wait-for-timeout': 'error',
+      'playwright/no-networkidle': 'error',
+      'playwright/no-force-option': 'error',
+      'playwright/no-raw-locators': 'error',
+      'playwright/no-conditional-in-test': 'error',
+      'playwright/no-conditional-expect': 'error',
+      'playwright/no-skipped-test': 'error',
+      'playwright/expect-expect': 'error',
+      'playwright/prefer-web-first-assertions': 'error',
+    },
+  },
+  {
+    // Fixtures use "use", which is Playwright's callback and not a test.
+    files: ['src/fixtures/**/*.ts'],
+    rules: { 'playwright/no-standalone-expect': 'off', 'no-empty-pattern': 'off' },
+  },
+  {
+    files: ['src/pages/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: '@playwright/test',
+              importNames: ['expect'],
+              message: 'Page Objects expose locators and actions. Assertions belong in tests.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ['tests/{api,ui}/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        { paths: [{ name: '@playwright/test', message: 'Import from src/fixtures/index.ts.' }] },
+      ],
+    },
+  },
+);

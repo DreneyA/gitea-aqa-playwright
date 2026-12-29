@@ -4,10 +4,34 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=24"
+    "node": ">=24.0.0 <27"
   },
   "scripts": {
-    "stand:up": "node scripts/init-env.mjs && docker compose up -d --wait",
-    "stand:down": "docker compose down -v"
+    "e2e": "npm run stand:up && playwright install chromium && playwright test",
+    "stand:up": "node scripts/init-env.mjs && docker compose up -d --wait && node scripts/seed.ts",
+    "stand:down": "docker compose down -v",
+    "test": "playwright test",
+    "test:smoke": "playwright test --grep @smoke",
+    "test:unit": "node --test \"src/**/*.test.ts\"",
+    "typecheck": "tsc",
+    "lint": "eslint . --max-warnings=0 && prettier --check .",
+    "format": "prettier --write .",
+    "gen:api": "openapi-typescript http://localhost:3300/openapi3.v1.json -o src/api/schema.gen.d.ts"
+  },
+  "overrides": {
+    "openapi-typescript": {
+      "typescript": "$typescript"
+    }
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@playwright/test": "1.66.1",
+    "@types/node": "24.19.5",
+    "eslint": "10.17.0",
+    "eslint-plugin-playwright": "2.12.3",
+    "openapi-typescript": "7.13.0",
+    "prettier": "3.10.3",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.79.0"
   }
 }
