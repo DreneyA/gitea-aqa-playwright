@@ -11,11 +11,14 @@ export type TokenScope = `${'read' | 'write'}:${Area}`;
  */
 async function withPassword(account: Account, path: string, init: RequestInit): Promise<Response> {
   const pair = Buffer.from(`${account.username}:${account.password}`).toString('base64');
-  const response = await fetch(`${env.baseUrl}/api/v1/users/${account.username}/tokens${path}`, {
-    ...init,
-    redirect: 'error',
-    headers: { Authorization: `Basic ${pair}`, 'Content-Type': 'application/json' },
-  });
+  const response = await fetch(
+    `${env.baseUrl}/api/v1/users/${encodeURIComponent(account.username)}/tokens${path}`,
+    {
+      ...init,
+      redirect: 'error',
+      headers: { Authorization: `Basic ${pair}`, 'Content-Type': 'application/json' },
+    },
+  );
   if (!response.ok) {
     throw new Error(
       `Token request for ${account.username} returned ${response.status}: ${await response.text()}`,
@@ -33,14 +36,20 @@ export async function issueToken(account: Account, name: string): Promise<string
 }
 
 export async function revokeToken(account: Account, name: string): Promise<void> {
-  await withPassword(account, `/${name}`, { method: 'DELETE' });
+  await withPassword(account, `/${encodeURIComponent(name)}`, { method: 'DELETE' });
 }
 
 /** Revokes tokens whose worker died before its own cleanup. Returns how many were left. */
 export async function revokeLeftoverTokens(account: Account, prefix: string): Promise<number> {
-  const response = await withPassword(account, '?limit=50', { method: 'GET' });
-  const tokens = (await response.json()) as Schemas['AccessToken'][];
-  const names = tokens.flatMap(({ name }) => (name?.startsWith(prefix) ? [name] : []));
+  const names: string[] = [];
+  let page = 1;
+  let tokens: Schemas['AccessToken'][];
+  do {
+    const response = await withPassword(account, `?limit=50&page=${page}`, { method: 'GET' });
+    tokens = (await response.json()) as Schemas['AccessToken'][];
+    names.push(...tokens.flatMap(({ name }) => (name?.startsWith(prefix) ? [name] : [])));
+    page += 1;
+  } while (tokens.length > 0);
   for (const name of names) await revokeToken(account, name);
   return names.length;
 }

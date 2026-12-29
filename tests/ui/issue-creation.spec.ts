@@ -17,10 +17,10 @@ test(
     await expect(issuePage.title).toContainText(issue.title);
     await expect(issuePage.paragraph(issue.body)).toBeVisible();
 
-    const saved = await api.owner.send('get', '/repos/{owner}/{repo}/issues/{index}', {
+    const saved = await api.owner.call('get', '/repos/{owner}/{repo}/issues/{index}', {
       path: { ...ref, index: 1 },
     });
-    expect(saved.body).toMatchObject({
+    expect(saved).toMatchObject({
       ...issue,
       state: 'open',
       user: { login: accounts.reader.username },

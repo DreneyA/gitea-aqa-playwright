@@ -7,6 +7,9 @@ async function canSignIn(account: Account): Promise<boolean> {
   const client = await openClient({ kind: 'basic', ...account });
   try {
     const { status } = await client.send('get', '/user', {});
+    if (status !== 200 && status !== 401) {
+      throw new Error(`Sign-in check for ${account.username} returned ${status}`);
+    }
     return status === 200;
   } finally {
     await client.dispose();
@@ -15,13 +18,16 @@ async function canSignIn(account: Account): Promise<boolean> {
 
 /** The first admin cannot be created through the API. The password goes through stdin. */
 function createAdmin({ username, password }: Account): void {
-  const command = [
-    'compose exec -T -u git gitea gitea admin user create --admin --must-change-password=false',
-    `--username ${username} --email ${username}@example.test --password-file -`,
-  ].join(' ');
-  const result = spawnSync('docker', command.split(' '), { input: password, encoding: 'utf8' });
+  const args = ['compose', 'exec', '-T', '-u', 'git', 'gitea', 'gitea', 'admin', 'user', 'create'];
+  args.push('--admin', '--must-change-password=false', '--password-file', '-');
+  args.push('--username', username, '--email', `${username}@example.test`);
+  const result = spawnSync('docker', args, { input: password, encoding: 'utf8' });
+  if (result.error) throw new Error('Cannot run docker', { cause: result.error });
   if (result.status !== 0) {
-    throw new Error(`Cannot create the site admin:\n${result.stdout}${result.stderr}`);
+    throw new Error(
+      `Cannot create the site admin. If it exists with another password, .env does not match the ` +
+        `database: run "npm run stand:down" and start again.\n${result.stdout}${result.stderr}`,
+    );
   }
 }
 

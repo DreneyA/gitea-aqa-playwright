@@ -1,14 +1,15 @@
 import { test as base } from '@playwright/test';
 import type { GiteaClient } from '../api/client.ts';
-import { openClient } from '../api/session.ts';
+import { openClient, type Credentials } from '../api/session.ts';
 import { issueToken, revokeToken } from '../api/tokens.ts';
 import { uniqueName } from '../builders/names.ts';
-import { accountRoles, accounts, storageStatePath, type Role } from '../config/roles.ts';
+import { accounts, storageStatePath, type AccountRole, type Role } from '../config/roles.ts';
 import { IssuePage } from '../pages/issue-page.ts';
 import { NewIssuePage } from '../pages/new-issue-page.ts';
 import { NewRepositoryPage } from '../pages/new-repository-page.ts';
 import { RepositoryPage } from '../pages/repository-page.ts';
 import { SignInPage } from '../pages/sign-in-page.ts';
+import { runCleanup, type CleanupStep } from './cleanup.ts';
 import { RepositoryFactory } from './repositories.ts';
 
 interface WorkerFixtures {
@@ -31,18 +32,32 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
   api: [
     async ({}, use) => {
       const tokenName = uniqueName('token');
-      const clients: Partial<Record<Role, GiteaClient>> = {
-        anonymous: await openClient({ kind: 'anonymous' }),
+      const cleanup: CleanupStep[] = [];
+
+      const open = async (credentials: Credentials): Promise<GiteaClient> => {
+        const client = await openClient(credentials);
+        cleanup.push(() => client.dispose());
+        return client;
       };
-      await Promise.all(
-        accountRoles.map(async (role) => {
-          const token = await issueToken(accounts[role], tokenName);
-          clients[role] = await openClient({ kind: 'token', token });
-        }),
-      );
-      await use(clients as Record<Role, GiteaClient>);
-      await Promise.all(Object.values(clients).map((client) => client.dispose()));
-      await Promise.all(accountRoles.map((role) => revokeToken(accounts[role], tokenName)));
+      const openAs = async (role: AccountRole): Promise<GiteaClient> => {
+        const token = await issueToken(accounts[role], tokenName);
+        cleanup.push(() => revokeToken(accounts[role], tokenName));
+        return open({ kind: 'token', token });
+      };
+
+      // The finally block also covers a setup that fails halfway.
+      try {
+        await use({
+          admin: await openAs('admin'),
+          owner: await openAs('owner'),
+          writer: await openAs('writer'),
+          reader: await openAs('reader'),
+          outsider: await openAs('outsider'),
+          anonymous: await open({ kind: 'anonymous' }),
+        });
+      } finally {
+        await runCleanup(cleanup);
+      }
     },
     { scope: 'worker' },
   ],

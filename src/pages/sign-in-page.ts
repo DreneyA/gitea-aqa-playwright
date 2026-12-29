@@ -19,7 +19,7 @@ export class SignInPage {
 
   async signIn(username: string, password: string): Promise<void> {
     await this.main.getByRole('textbox', { name: 'Username or Email Address' }).fill(username);
-    await this.main.getByRole('textbox', { name: 'Password' }).fill(password);
+    await this.main.getByLabel('Password').fill(password);
     await this.main.getByRole('button', { name: 'Sign In', exact: true }).click();
   }
 }

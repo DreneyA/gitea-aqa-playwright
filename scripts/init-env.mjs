@@ -7,7 +7,7 @@ const target = new URL('../.env', import.meta.url);
 const template = readFileSync(new URL('../.env.example', import.meta.url), 'utf8');
 
 const withSecrets = (text) => text.replaceAll('<generated>', () => randomBytes(24).toString('hex'));
-const keyOf = (line) => /^([A-Z_]+)=/.exec(line)?.[1];
+const keyOf = (line) => /^([A-Z0-9_]+)=/.exec(line)?.[1];
 
 if (!existsSync(target)) {
   writeFileSync(target, withSecrets(template), { mode: 0o600 });

@@ -2,6 +2,7 @@ import type { GiteaClient } from '../api/client.ts';
 import type { RepositoryRef } from '../api/types.ts';
 import { uniqueName } from '../builders/names.ts';
 import { accounts, type AccountRole } from '../config/roles.ts';
+import { runCleanup } from './cleanup.ts';
 
 type Permission = 'read' | 'write' | 'admin';
 
@@ -44,12 +45,12 @@ export class RepositoryFactory {
   }
 
   async cleanup(): Promise<void> {
-    const failures: string[] = [];
-    for (const ref of this.#created) {
-      const { status } = await this.#owner.send('delete', '/repos/{owner}/{repo}', { path: ref });
-      // 404: the test deleted the repository itself or failed before creating it.
-      if (status !== 204 && status !== 404) failures.push(`${ref.owner}/${ref.repo}: ${status}`);
-    }
-    if (failures.length > 0) throw new Error(`Cleanup failed: ${failures.join(', ')}`);
+    await runCleanup(this.#created.map((ref) => () => this.#delete(ref)));
+  }
+
+  async #delete(ref: RepositoryRef): Promise<void> {
+    const { status } = await this.#owner.send('delete', '/repos/{owner}/{repo}', { path: ref });
+    // 404: the test deleted the repository itself or failed before creating it.
+    if (status !== 204 && status !== 404) throw new Error(`${ref.owner}/${ref.repo}: ${status}`);
   }
 }
