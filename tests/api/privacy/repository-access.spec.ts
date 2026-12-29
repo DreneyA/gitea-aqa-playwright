@@ -1,5 +1,5 @@
-import { accounts } from '../../src/config/roles.ts';
-import { expect, test } from '../../src/fixtures/index.ts';
+import { accounts } from '../../../src/config/roles.ts';
+import { expect, test } from '../../../src/fixtures/index.ts';
 
 test.describe('Repository access', { tag: '@smoke' }, () => {
   test('an outsider cannot tell a private repository from a missing one', async ({
