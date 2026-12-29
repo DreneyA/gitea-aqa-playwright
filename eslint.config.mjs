@@ -1,9 +1,19 @@
 import js from '@eslint/js';
+import { defineConfig } from 'eslint/config';
 import playwright from 'eslint-plugin-playwright';
 import tseslint from 'typescript-eslint';
 
-export default tseslint.config(
-  { ignores: ['node_modules/', 'playwright-report/', 'test-results/', 'src/api/schema.gen.d.ts'] },
+export default defineConfig(
+  {
+    ignores: [
+      'node_modules/',
+      'playwright-report/',
+      'test-results/',
+      'blob-report/',
+      '.auth/',
+      'src/api/schema.gen.d.ts',
+    ],
+  },
   js.configs.recommended,
   {
     files: ['**/*.ts'],
@@ -23,6 +33,7 @@ export default tseslint.config(
   },
   {
     files: ['tests/**/*.ts', 'src/pages/**/*.ts', 'src/fixtures/**/*.ts'],
+    ignores: ['**/*.test.ts'],
     extends: [playwright.configs['flat/recommended']],
     rules: {
       'playwright/no-wait-for-timeout': 'error',
@@ -52,6 +63,12 @@ export default tseslint.config(
               name: '@playwright/test',
               importNames: ['expect'],
               message: 'Page Objects expose locators and actions. Assertions belong in tests.',
+            },
+          ],
+          patterns: [
+            {
+              group: ['**/fixtures/*'],
+              message: 'Fixtures depend on Page Objects, not the other way round.',
             },
           ],
         },

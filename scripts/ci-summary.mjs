@@ -1,8 +1,14 @@
 // Prints a Markdown summary of a Playwright JSON report. Flaky tests get their own section:
 // the run already fails because of them (failOnFlakyTests), here they are named.
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { stripVTControlCharacters } from 'node:util';
 
-const report = JSON.parse(readFileSync(process.argv[2], 'utf8'));
+const file = process.argv[2];
+if (!existsSync(file)) {
+  console.log('## Failed\n\nNo test report: the job stopped before the tests. See the job log.');
+  process.exit(0);
+}
+const report = JSON.parse(readFileSync(file, 'utf8'));
 
 function* tests(suite, parents = []) {
   const titles = suite.title ? [...parents, suite.title] : parents;
@@ -21,6 +27,9 @@ const section = (title, names) =>
 
 const { expected, unexpected, flaky, skipped, duration } = report.stats;
 const errors = report.errors.length;
+const messages = report.errors.map(
+  ({ message = '' }) => stripVTControlCharacters(message).split('\n')[0],
+);
 const passed = unexpected === 0 && flaky === 0 && errors === 0 && expected > 0;
 
 console.log(`## ${passed ? 'Passed' : 'Failed'}
@@ -28,4 +37,4 @@ console.log(`## ${passed ? 'Passed' : 'Failed'}
 | Passed | Failed | Flaky | Skipped | Errors outside tests | Duration |
 |---:|---:|---:|---:|---:|---:|
 | ${expected} | ${unexpected} | ${flaky} | ${skipped} | ${errors} | ${(duration / 1000).toFixed(1)} s |
-${section('Failed', named('unexpected'))}${section('Flaky, not counted as passed', named('flaky'))}`);
+${section('Failed', named('unexpected'))}${section('Errors outside tests', messages)}${section('Flaky, not counted as passed', named('flaky'))}`);

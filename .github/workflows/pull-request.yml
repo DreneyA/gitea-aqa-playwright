@@ -35,6 +35,8 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           stand: 'true'
+      - name: Generated API types match the running Gitea
+        run: npm run gen:api && git diff --exit-code -- src/api/schema.gen.d.ts
       - run: npm run test:smoke
       - name: Job summary
         if: ${{ !cancelled() }}

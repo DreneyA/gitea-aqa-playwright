@@ -9,7 +9,8 @@ runs:
   steps:
     - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
-        node-version-file: package.json
+        # The oldest supported version: newer ones are what people run locally.
+        node-version: 24
         cache: npm
     - run: npm ci
       shell: bash
