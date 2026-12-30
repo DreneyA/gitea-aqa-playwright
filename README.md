@@ -280,7 +280,7 @@ Every role uses a token with the `write:admin` scope, so only the role can cause
 - **Webhooks go to a real receiver, not to a mock.** It records the raw bytes, because the signature covers them.
   Each test has its own address, and the address says how to answer: with an error, late, or with a redirect.
 - **A migration is tested as an ETL job**: compare source and copy field by field, repeat it, break the input. That
-  comparison found a wrong counter in the source (F-10).
+  comparison found a wrong counter in the source (F-10) and an approval that lost its commit in the copy (F-13).
 - **The accessibility baseline is exact.** Gitea breaks WCAG rules on every page. The
   [baseline](tests/ui/accessibility/baseline.ts) stores how many elements break each rule, and why. One more is
   a new defect, one less is an outdated baseline. Both fail.

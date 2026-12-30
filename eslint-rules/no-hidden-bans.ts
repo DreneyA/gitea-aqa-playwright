@@ -4,7 +4,7 @@ import type { Rule } from 'eslint';
 
 /** Playwright methods that take a selector as a string and have no locator form in the plugin. */
 const selectorMethods = new Set(['frameLocator', 'dragAndDrop']);
-/** DOM methods that bring CSS and XPath back inside page.evaluate(). */
+/** DOM methods that bring raw selectors back inside page.evaluate(). */
 const domMethods = new Set([
   'querySelector',
   'querySelectorAll',
@@ -53,7 +53,9 @@ export const noHiddenBans: Rule.RuleModule = {
         if (name === 'setTimeout' && nameOf(callee.object) !== 'test') {
           context.report({ node, messageId: 'sleep' });
         }
-        if (selectorMethods.has(name) || domMethods.has(name)) {
+        // document.evaluate() runs XPath. Playwright's evaluate() has other objects.
+        const isXPath = name === 'evaluate' && nameOf(callee.object) === 'document';
+        if (isXPath || selectorMethods.has(name) || domMethods.has(name)) {
           context.report({ node, messageId: 'selector', data: { name } });
         }
       },

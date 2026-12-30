@@ -28,7 +28,7 @@ const files = new Map([
   ],
   [
     'tests/api/files.spec.ts',
-    `import { zip } from '../../src/builders/files.ts';
+    `import { zip } from "../../src/builders/files.ts";
      import { test } from '../../src/fixtures/index.ts';`,
   ],
   [

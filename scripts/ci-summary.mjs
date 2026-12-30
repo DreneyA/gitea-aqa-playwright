@@ -1,9 +1,12 @@
 // Prints a Markdown summary of a Playwright JSON report. Flaky tests get their own section:
 // the run already fails because of them (failOnFlakyTests), here they are named.
+// node scripts/ci-summary.mjs <report.json> [--may-be-empty]
 import { existsSync, readFileSync } from 'node:fs';
 import { stripVTControlCharacters } from 'node:util';
 
-const file = process.argv[2];
+const [file, option] = process.argv.slice(2);
+// Usually a run without tests is a mistake. Only the affected tests can all belong to another job.
+const mayBeEmpty = option === '--may-be-empty';
 if (!existsSync(file)) {
   console.log('## Failed\n\nNo test report: the job stopped before the tests. See the job log.');
   process.exit(0);
@@ -33,7 +36,11 @@ const errors = report.errors.length;
 const messages = report.errors.map(
   ({ message = '' }) => stripVTControlCharacters(message).split('\n')[0],
 );
-const passed = unexpected === 0 && flaky === 0 && errors === 0 && expected > 0;
+const passed =
+  unexpected === 0 &&
+  flaky === 0 &&
+  errors === 0 &&
+  (expected > 0 || (mayBeEmpty && all.length === 0));
 
 console.log(`## ${passed ? 'Passed' : 'Failed'}
 

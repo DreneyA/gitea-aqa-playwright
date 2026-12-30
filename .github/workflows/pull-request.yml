@@ -60,16 +60,29 @@ jobs:
           persist-credentials: false
           # The selection compares the branch with main.
           fetch-depth: 0
-      - uses: ./.github/actions/setup
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      # Needs no packages. The stand and the browsers are only started when there is a test to run.
+      - id: select
+        run: node scripts/affected-tests.ts
+      - if: steps.select.outputs.count != '0'
+        uses: ./.github/actions/setup
         with:
           stand: 'true'
           browsers: 'true'
       # The job "Smoke" already runs @smoke.
-      - run: npm run test:affected -- --grep-invert=@smoke --pass-with-no-tests
+      - if: steps.select.outputs.count != '0'
+        run: npm run test:affected -- --grep-invert=@smoke --pass-with-no-tests
       - name: Job summary
-        # There is no report when the change affects no test.
-        if: ${{ !cancelled() && hashFiles('test-results/report.json') != '' }}
-        run: node scripts/ci-summary.mjs test-results/report.json >> "$GITHUB_STEP_SUMMARY"
+        # The snapshots have a report of their own. Without a report nothing ran.
+        if: ${{ !cancelled() }}
+        run: |
+          for report in test-results/report.json test-results-visual/report.json; do
+            if [ -f "$report" ]; then
+              node scripts/ci-summary.mjs "$report" --may-be-empty >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ failure() }}
         with:

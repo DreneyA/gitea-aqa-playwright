@@ -14,6 +14,7 @@ new RuleTester().run('no-hidden-bans', noHiddenBans, {
     // Playwright's own limit for one test.
     'test.setTimeout(60_000)',
     'expect.poll(() => deliveries()).toHaveLength(2)',
+    'locator.evaluate((element) => element.textContent)',
     'frame.contentFrame().getByRole("button")',
   ],
   invalid: [
@@ -34,6 +35,10 @@ new RuleTester().run('no-hidden-bans', noHiddenBans, {
     {
       code: 'page.evaluate(() => document.getElementById("a"))',
       errors: [{ messageId: 'selector' }],
+    },
+    {
+      code: 'page.evaluate(() => document.evaluate("//a", document))',
+      errors: [{ messageId: 'selector', data: { name: 'evaluate' } }],
     },
     { code: 'new Promise((done) => setTimeout(done, 100))', errors: [{ messageId: 'sleep' }] },
     { code: 'timers.setTimeout(100)', errors: [{ messageId: 'sleep' }] },
