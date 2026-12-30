@@ -1,7 +1,8 @@
 // Prints the test files that the changes of this branch can break. With --run it also runs them.
+// CI calls it before "npm ci", so it imports nothing from node_modules.
 // node scripts/affected-tests.ts [--base origin/main] [--run [arguments for Playwright]]
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { selectSpecs } from './impact/select-specs.ts';
 
@@ -36,6 +37,8 @@ if (everythingBecause.length > 0) {
   console.log(`Everything, because these can change any test: ${everythingBecause.join(', ')}`);
 }
 for (const spec of specs) console.log(`- ${spec}`);
+// CI starts the stand only when this is not 0.
+if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `count=${specs.length}\n`);
 
 if (runAt !== -1) {
   // Snapshots are compared only in the Linux container that made them.

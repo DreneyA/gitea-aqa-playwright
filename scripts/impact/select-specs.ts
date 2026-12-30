@@ -33,7 +33,7 @@ const withoutTests = [
 const isSpec = (file: string): boolean => /^tests\/.+\.spec\.ts$/.test(file);
 
 function importsOf(file: string, text: string): string[] {
-  const paths = [...text.matchAll(/(?:from|import)\s*\(?\s*'(\.[^']+)'/g)];
+  const paths = [...text.matchAll(/(?:from|import)\s*\(?\s*["'](\.[^"']+)["']/g)];
   return paths.map(([, path = '']) => posix.join(posix.dirname(file), path));
 }
 

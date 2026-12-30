@@ -33,8 +33,11 @@ function reject(title, output) {
 
 // A turn that changes nothing, such as an answer to a question, costs no time.
 const untracked = run('git', 'ls-files', '-z', '--others', '--exclude-standard').stdout.split('\0');
+const diff = run('git', 'diff', '--binary', '--merge-base', 'origin/main');
+// Without the diff the state below would look like "nothing changed".
+if (!diff.ok) reject('Cannot compare with origin/main.', diff.output);
 const hash = createHash('sha256');
-hash.update(run('git', 'diff', '--binary', '--merge-base', 'origin/main').stdout);
+hash.update(diff.stdout);
 for (const file of untracked.filter(Boolean))
   hash.update(file).update(readFileSync(join(root, file)));
 const state = hash.digest('hex');
