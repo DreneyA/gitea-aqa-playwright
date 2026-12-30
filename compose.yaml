@@ -53,6 +53,8 @@ services:
       GITEA__service__DISABLE_REGISTRATION: 'false'
       # The default is "last": the form would depend on which test ran before.
       GITEA__repository__DEFAULT_PRIVATE: public
+      # The default is 5 seconds. Tests wait for a timeout.
+      GITEA__webhook__DELIVER_TIMEOUT: '2'
       # 1 MB keeps the size-limit tests fast.
       GITEA__attachment__MAX_SIZE: '1'
     ports:
@@ -64,6 +66,21 @@ services:
       interval: 3s
       timeout: 5s
       retries: 40
+
+  # Webhooks go here. Tests read what arrived through the published port.
+  webhook-receiver:
+    image: node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f
+    command: ['node', '/app/server.mjs']
+    read_only: true
+    volumes:
+      - ./docker/webhook-receiver:/app:ro
+    ports:
+      - '127.0.0.1:18080:8080'
+    healthcheck:
+      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:8080/health']
+      interval: 2s
+      timeout: 3s
+      retries: 15
 
   # Not a part of the stand: started only by "npm run test:visual" and by hand.
   playwright:
@@ -79,6 +96,7 @@ services:
       # Writable for any user, see scripts/playwright-container.mjs.
       HOME: /tmp
       QA_DB_HOST: postgres
+      WEBHOOK_RECEIVER_URL: http://webhook-receiver:8080
       QA_DB_PORT: '5432'
     working_dir: /work
     volumes:

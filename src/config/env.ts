@@ -26,11 +26,21 @@ function databaseHost(): string {
   return host;
 }
 
+/** Where the tests read the recorded webhooks. Gitea itself uses the compose host name. */
+function webhookReceiverUrl(): string {
+  const url = process.env.WEBHOOK_RECEIVER_URL ?? 'http://127.0.0.1:18080';
+  if (url !== 'http://127.0.0.1:18080' && url !== 'http://webhook-receiver:8080') {
+    throw new Error(`Refusing to read webhooks from "${url}".`);
+  }
+  return url;
+}
+
 export const env = {
   baseUrl: assertLocalTarget(required('BASE_URL')).origin,
   adminUser: required('GITEA_ADMIN_USER'),
   adminPassword: required('GITEA_ADMIN_PASSWORD'),
   usersPassword: required('QA_USERS_PASSWORD'),
+  webhookReceiverUrl: webhookReceiverUrl(),
   database: {
     host: databaseHost(),
     port: Number(required('QA_DB_PORT')),

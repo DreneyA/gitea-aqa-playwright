@@ -22,6 +22,11 @@ type Connect = (
   options?: ClientOptions,
 ) => Promise<GiteaClient>;
 
+type CreateToken = (
+  account: { username: string; password: string },
+  scopes: readonly TokenScope[],
+) => Promise<string>;
+
 const isStandingAccount = ({ username }: { username: string }): boolean =>
   Object.values(accounts).some((account) => account.username === username);
 
@@ -38,6 +43,8 @@ interface TestFixtures {
   organizations: OrganizationFactory;
   repositories: RepositoryFactory;
   users: UserFactory;
+  /** Creates a token for a call that needs the value itself. It is revoked when the test ends. */
+  createToken: CreateToken;
   connect: Connect;
   /** All pages in the window of the test itself. */
   app: App;
@@ -108,8 +115,20 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
     await factory.cleanup();
   },
 
+  createToken: async ({}, use) => {
+    const cleanup: CleanupStep[] = [];
+    await use(async (account, scopes) => {
+      const name = uniqueName('token');
+      const token = await issueToken(account, name, scopes);
+      // The token of a throwaway user goes away with the user, whom the test may have deleted.
+      if (isStandingAccount(account)) cleanup.push(() => revokeToken(account, name));
+      return token;
+    });
+    await runCleanup(cleanup);
+  },
+
   // Depends on users, so clients are closed before their account is deleted.
-  connect: async ({ users: _ }, use) => {
+  connect: async ({ createToken, users: _ }, use) => {
     const cleanup: CleanupStep[] = [];
     await use(async (account, access, options) => {
       if (access === 'password') {
@@ -117,10 +136,7 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
         cleanup.push(() => client.dispose());
         return client;
       }
-      const name = uniqueName('token');
-      const token = await issueToken(account, name, access);
-      // The token of a throwaway user goes away with the user, whom the test may have deleted.
-      if (isStandingAccount(account)) cleanup.push(() => revokeToken(account, name));
+      const token = await createToken(account, access);
       const client = await openClient({ kind: 'token', token }, options);
       cleanup.push(() => client.dispose());
       return client;

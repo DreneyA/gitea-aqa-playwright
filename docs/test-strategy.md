@@ -1,8 +1,7 @@
 # Test strategy
 
 Target: Gitea 29.0.0 with PostgreSQL 18.7, started locally from [`compose.yaml`](../compose.yaml).
-Status: stage 3. API access control, privacy, contract, data integrity, races, UI journeys and accessibility
-are covered, current numbers are in the [README](../README.md#coverage). Numbers marked "target" are plans,
+Status: stage 4. Everything except load testing is covered, current numbers are in the [README](../README.md#coverage). Numbers marked "target" are plans,
 not results.
 
 Facts below were checked on 2026-12-29 against the running instance, its `/openapi3.v1.json`, the live
@@ -111,6 +110,28 @@ The targets are a guide. A test that adds no new risk coverage is not written.
 - A race does not happen every time. Tests of known race defects repeat it, otherwise a lucky run would look
   like a fix.
 
+### Migration
+
+- The local Gitea migrates from itself: the source belongs to one user, the copy to another. The copy is compared
+  with the source field by field, and its counters with its rows.
+- A migration through the Gitea API needs a token with exactly `read:repository` and `read:issue`.
+- Without a token, a private source and a missing one give the same answer.
+
+### Webhooks
+
+- The receiver in `compose.yaml` stores the raw request, because the signature covers the exact bytes. The query
+  of the webhook address tells it how to answer, so a test sets up an error, a delay or a redirect without shared
+  state.
+- The API does not show deliveries. Their result is read from the `hook_task` table.
+- Gitea follows redirects and applies the `[egress]` rules to the new address too.
+- The stand sets a delivery timeout of 2 seconds instead of 5.
+
+### Files
+
+- An uploaded file is dangerous only when a browser opens it on the address of Gitea. API tests check the headers,
+  and one UI test opens an SVG whose script tries to use the session of the reader.
+- Gitea does not unpack uploaded archives. The tests check that a hostile archive comes back unchanged.
+
 ## 4. Test data and isolation
 
 - Role accounts (site admin, owner, writer, reader, outsider) are created once by the seed. Anonymous has no
@@ -132,13 +153,8 @@ The targets are a guide. A test that adds no new risk coverage is not written.
 
 ## 5. Observations to confirm
 
-Seen during exploration. They become [findings](findings.md) only after they are reproduced and the cause is
-known.
-
-| Observation                                                                           | Evidence                                                                                               | Next step |
-| ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | --------- |
-| Migration from Gitea with an invalid token returns `500` with an empty message        | `IsAuthenticationError` handles GitHub and Bitbucket errors but not Gitea ones, which would give `422` | Stage 4   |
-| A failed migration leaves an empty repository that blocks a retry under the same name | Seen for an invalid token and a missing source. May be intended for the retry page in the UI           | Stage 4   |
+An oddity seen during exploration becomes a [finding](findings.md) only after it is reproduced and its cause is
+known. None is open now.
 
 A suspected vulnerability is never committed here. It is reported privately under Gitea's
 [SECURITY.md](https://github.com/go-gitea/gitea/blob/v29.0.0/SECURITY.md).
@@ -167,7 +183,8 @@ A suspected vulnerability is never committed here. It is reported privately unde
 ## 8. Planned repository structure
 
 ```text
-compose.yaml            Stand: Gitea, PostgreSQL, later the webhook receiver
+compose.yaml            Stand: Gitea, PostgreSQL, webhook receiver
+docker/webhook-receiver/ Records the webhooks that Gitea sends
 docker/postgres/        Read-only database role
 .github/                CI workflows and the shared setup action
 scripts/                Environment setup, seed, PR impact
@@ -177,8 +194,8 @@ src/db/                 SELECT-only queries
 src/builders/           Unique test data
 src/fixtures/           Roles, API clients, data with cleanup
 src/pages/              Page Objects and components, no assertions
-tests/api/              rbac, privacy, contract, integrity, concurrency, later migration, webhooks, files
-tests/ui/               journeys, concurrency, accessibility
+tests/api/              rbac, privacy, contract, integrity, concurrency, migration, webhooks, files
+tests/ui/               journeys, concurrency, accessibility, files
 tests/visual/           Snapshots, compared in the Playwright container
 perf/                   k6 scripts and the recorded baseline
 eslint-rules/           Custom rule for the project bans, with tests

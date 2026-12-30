@@ -21,6 +21,11 @@ Not reported upstream yet. A suspected vulnerability would not appear here, see 
 | [F-06](#f-06) | Issues created while their repository is being deleted stay in the database | Low      | Not automated, it would leave broken rows         |
 | [F-07](#f-07) | The second of two parallel merges gets `500` instead of a reason            | Low      | `tests/api/concurrency/parallel-requests.spec.ts` |
 | [F-08](#f-08) | A repository name taken at the same moment gives `500` instead of `409`     | Low      | `tests/api/concurrency/parallel-requests.spec.ts` |
+| [F-09](#f-09) | A migration with a rejected token gives `500` instead of a reason           | Low      | `tests/api/migration/migration.spec.ts`           |
+| [F-10](#f-10) | A review does not update the comment counter of its pull request            | Low      | `tests/api/integrity/counters.spec.ts`            |
+| [F-11](#f-11) | A file name of more than 255 characters gives `500`                         | Low      | `tests/api/files/attachments.spec.ts`             |
+| [F-12](#f-12) | A file path outside the repository gives `500`                              | Low      | `tests/api/files/repository-files.spec.ts`        |
+| [F-13](#f-13) | A migrated approval loses its commit and no longer looks outdated           | Medium   | `tests/api/migration/migration.spec.ts`           |
 
 ## F-01
 
@@ -143,6 +148,76 @@ message.**
   other request inserts it, and the database refuses the second row
   (`violates unique constraint "UQE_repository_s"`). This error is not turned into `ErrRepoAlreadyExist`.
 
+## F-09
+
+**A migration from Gitea with a rejected token returns `500` with an empty message.**
+
+1. `POST /repos/migrate` with `service: gitea`, a private source and a wrong or expired `auth_token`.
+
+- Expected: `422` with "Authentication failed", as for a plain Git source and for GitHub.
+- Actual: `500` and an empty `message`. The log has `invalid username, password or token`.
+- The same happens if the token lacks a scope or the source does not exist. These two take about 9 seconds,
+  because Gitea repeats the request three times.
+- Impact: the user cannot tell an expired token from an outage. A plain retry then fails with `409`, see the
+  observation about failed migrations.
+- Cause: `IsAuthenticationError` in `services/migrations/error.go` knows the errors of Git, GitHub and
+  Bitbucket Server, but not those of the Gitea client.
+
+## F-10
+
+**Submitting a review does not update the comment counter of the pull request.**
+
+1. Open a pull request and submit a review with a text.
+2. Read `comments` of the pull request, or look at the list of pull requests.
+3. Add a normal comment and look again.
+
+- Expected: 1, then 2. Gitea counts reviews as part of the conversation.
+- Actual: 0, then 2. The first comment after the review corrects the number.
+- Impact: a reviewed pull request looks as if nobody had answered, also when the list is sorted by comments.
+- Cause: `ConversationCountedCommentType` in `models/issues/comment.go` includes reviews, but the `switch` in
+  the same file recalculates the counter for normal and code comments only.
+- Found by the migration tests: the copy had a different counter than its source, because a migration
+  recalculates everything.
+
+## F-11
+
+**Attaching a file whose name is longer than 255 characters returns `500` with an empty message.**
+
+- Expected: a `4xx` with a reason. A forbidden type (`422`) and a file that is too large (`413`) are handled.
+- Actual: 255 characters are accepted, 256 give `500`. The log has
+  `value too long for type character varying(255)`.
+- Impact: the user does not learn what is wrong with the file.
+- Cause: nothing checks the length before the row is written. `CreateIssueAttachment` in
+  `routers/api/v1/repo/issue_attachment.go` passes the database error to `ctx.APIErrorInternal`.
+
+## F-12
+
+**Creating a file with a path outside the repository returns `500` with an empty message.**
+
+1. `POST /repos/{owner}/{repo}/contents/..%2Foutside.txt`. An absolute path (`%2Fabsolute.txt`) does the same.
+
+- Expected: `422`, as for `.git/config`.
+- Actual: `500`. The log has `fatal: … '../outside.txt' is outside repository`.
+- Nothing is written: Git itself refuses the path.
+- Impact: a wrong path in a script looks like an outage.
+- Cause: `handleChangeRepoFilesError` in `routers/api/v1/repo/file.go` does not know the error of
+  `git ls-files`, which is the first to notice the path.
+
+## F-13
+
+**A migration drops the commit of a review, and an outdated approval looks current in the copy.**
+
+1. Approve a pull request, then push another commit to it. The approval is now `stale`.
+2. Migrate the repository from Gitea to Gitea with its pull requests.
+3. Compare `GET /repos/{owner}/{repo}/pulls/{index}/reviews` of both repositories.
+
+- Expected: the same `commit_id` and `stale: true`.
+- Actual: `commit_id` is empty and `stale` is `false`. The text, the state and the reviewer are correct.
+- Impact: the copy shows an approval for code that the reviewer has not seen, and nothing tells which version
+  was approved.
+- Cause: the commit is downloaded, but `CreateReviews` in `services/migrations/gitea_uploader.go` does not write
+  it to the new review. The `stale` mark is not downloaded at all.
+
 ## Observations
 
 Not counted as defects, because the intent is not clear from the documentation.
@@ -152,3 +227,16 @@ Not counted as defects, because the intent is not clear from the documentation.
   the web page lets the writer lock the issue. The access matrix keeps the actual `403`.
 - **A member of an organization gets `403` for a private team, an outsider gets `404`.** The member can learn
   that a team id exists, but not its name.
+- **A failed migration leaves an empty repository.** It blocks a retry under the same name with `409` until it is
+  deleted. This is on purpose: a comment in `Rollback` (`services/migrations/gitea_uploader.go`) says that the
+  repository is kept to show the error message on its page. Through the API nobody sees that page. A test
+  checks that the name can be used again after a delete.
+- **A migration between two Gitea servers does not copy files attached to issues.** Files of a release are
+  copied. Links in the text still lead to the source.
+- **Gitea checks the extension of an attachment or its content, not whether they match.** A program renamed to
+  `photo.png` is accepted. It is served as `application/octet-stream` without type guessing and in a sandbox,
+  so a browser neither shows nor runs it.
+- **The name of a downloaded file keeps characters that reverse text.** `photo<U+202E>gnp.txt` can look like
+  `phototxt.png`. `Content-Disposition` replaces the character in `filename` but keeps it in `filename*`, which
+  browsers prefer. The response is safe. What the user sees when saving the file is up to the browser.
+- **A failed webhook delivery is not repeated.** The owner sees it on the settings page and can send it again.

@@ -2,6 +2,7 @@
 import { accounts } from '../../../src/config/roles.ts';
 import { mergedPullRequest, repositoryCounters } from '../../../src/db/queries.ts';
 import { expect, test } from '../../../src/fixtures/index.ts';
+import { openPullRequest } from '../../../src/fixtures/pull-requests.ts';
 
 const repo = '/repos/{owner}/{repo}';
 
@@ -143,6 +144,31 @@ test('the comment counter follows added and deleted comments', async ({
     path: { ...path, id: first.id ?? 0 },
   });
   expect(await counters()).toEqual([{ stored: 1, counted: 1 }]);
+});
+
+test('the comment counter of a pull request includes its reviews', async ({
+  api,
+  db,
+  repositories,
+}) => {
+  const path = await repositories.create();
+  const index = await openPullRequest(api.owner, path);
+  await api.owner.call('post', `${repo}/pulls/{index}/reviews`, {
+    path: { ...path, index },
+    body: { event: 'COMMENT', body: 'Review text' },
+  });
+
+  const { id = 0 } = await api.owner.call('get', repo, { path });
+  const REVIEW = 22;
+  const [counter] = await db.rows(
+    `SELECT num_comments AS stored,
+            (SELECT count(*) FROM comment WHERE issue_id = issue.id AND type IN (0, $2)) AS counted
+     FROM issue WHERE repo_id = $1`,
+    [id, REVIEW],
+  );
+  expect(counter).toHaveProperty('counted', 1);
+  test.fail(true, 'docs/findings.md F-10: a review does not update the counter');
+  expect(counter).toHaveProperty('stored', 1);
 });
 
 test('star, watch and fork counters follow their rows', async ({ api, db, repositories }) => {

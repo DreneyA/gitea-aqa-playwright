@@ -34,6 +34,10 @@ export class IssuePage {
     return this.#main.getByRole('link', { name, exact: true });
   }
 
+  attachment(name: string): Locator {
+    return this.#main.getByRole('link', { name, exact: true });
+  }
+
   async fillComment(text: string): Promise<void> {
     await this.#main.getByRole('textbox', { name: 'Leave a comment' }).fill(text);
   }
