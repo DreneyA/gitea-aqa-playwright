@@ -137,7 +137,8 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
 
   app: async ({ page }, use) => use(new App(page)),
 
-  openAs: async ({ browser }, use) => {
+  // Depends on users, so windows are closed before their account is deleted.
+  openAs: async ({ browser, users: _ }, use) => {
     const cleanup: CleanupStep[] = [];
     await use(async (who) => {
       const isRole = typeof who === 'string';

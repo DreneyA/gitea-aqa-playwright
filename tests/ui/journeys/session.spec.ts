@@ -50,31 +50,37 @@ test('a visitor returns to the requested page after signing in', async ({ app, p
   await expect(page).toHaveURL('/user/settings/account');
 });
 
-test('sign-in does not redirect to another site', async ({ app, page, users }) => {
-  const user = await users.create();
+for (const [form, target] of [
+  ['an absolute address', 'https://example.com/'],
+  ['an address without a protocol', '//example.com/'],
+  ['an address with a backslash', '/\\example.com/'],
+] as const) {
+  test(`sign-in does not leave the site through ${form}`, async ({ app, page, users }) => {
+    const user = await users.create();
+    // If the protection breaks, the browser must still not leave the stand.
+    await page.route(/example\.com\/$/, (route) => route.abort());
 
-  await app.signIn.goto('https://example.com/');
-  await app.signIn.signIn(user.username, user.password);
+    await app.signIn.goto(target);
+    await app.signIn.signIn(user.username, user.password);
 
-  await expect(app.navigationBar.profileMenu).toBeVisible();
-  await expect(page).toHaveURL('/');
-});
+    await expect(app.navigationBar.profileMenu).toBeVisible();
+    await expect(page).toHaveURL('/');
+  });
+}
 
-test('sign-out ends the session on the server', async ({ browser, openAs, users }) => {
-  const app = await openAs(await users.create());
-  const cookies = await app.page.context().cookies();
+test('sign-out ends the session on the server', async ({ openAs, page, users }) => {
+  const user = await openAs(await users.create());
+  const cookies = await user.page.context().cookies();
   const session = cookies.filter(({ name }) => name === 'gitea_session');
   expect(session).toHaveLength(1);
 
-  await app.navigationBar.signOut();
-  await expect(app.navigationBar.signInLink).toBeVisible();
+  await user.navigationBar.signOut();
+  await expect(user.navigationBar.signInLink).toBeVisible();
 
   // Someone who copied the session before the sign-out must not get in.
-  const context = await browser.newContext({ storageState: { cookies: session, origins: [] } });
-  const page = await context.newPage();
+  await page.context().addCookies(session);
   await page.goto('/user/settings');
   await expect(page).toHaveURL(/\/user\/login/);
-  await context.close();
 });
 
 test('a password change signs out the other sessions', async ({ openAs, users }) => {
