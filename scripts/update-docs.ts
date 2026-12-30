@@ -87,8 +87,43 @@ function matrix(actions: readonly { name: string; expected: Expected }[]): strin
   ].join('\n');
 }
 
+interface Baseline {
+  requestsPerSecond: number;
+  measured: {
+    date: string;
+    gitea: string;
+    host: string;
+    runs: number;
+    p95: Record<string, number[]>;
+  };
+  limits: Record<string, number>;
+}
+
+function load(): string {
+  const { requestsPerSecond, measured, limits } = JSON.parse(
+    readFileSync('perf/baseline.json', 'utf8'),
+  ) as Baseline;
+  const names: Readonly<Record<string, string>> = {
+    issues: 'List of 50 issues',
+    search: 'Repository search',
+    file: 'Content of a file',
+  };
+  return [
+    `| Endpoint | p95 in ${measured.runs} runs, ms | Limit for p95, ms |`,
+    '| --- | ---: | ---: |',
+    ...Object.entries(measured.p95).map(
+      ([name, p95]) =>
+        `| ${names[name] ?? name} | ${p95.map((ms) => ms.toFixed(0)).join(', ')} | ${limits[name]} |`,
+    ),
+    '',
+    `Measured on ${measured.date} with Gitea ${measured.gitea}, ${requestsPerSecond} requests per second to each ` +
+      `endpoint at the same time, on ${measured.host}. The limit is about twice the slowest run.`,
+  ].join('\n');
+}
+
 const blocks: Readonly<Record<string, () => string>> = {
   coverage,
+  load,
   'matrix:private-repository': () => matrix(privateRepository),
   'matrix:public-repository': () => matrix(publicRepository),
   'matrix:organization': () => matrix(privateOrganization),

@@ -239,4 +239,8 @@ Not counted as defects, because the intent is not clear from the documentation.
 - **The name of a downloaded file keeps characters that reverse text.** `photo<U+202E>gnp.txt` can look like
   `phototxt.png`. `Content-Disposition` replaces the character in `filename` but keeps it in `filename*`, which
   browsers prefer. The response is safe. What the user sees when saving the file is up to the browser.
+- **The list of issues runs several SQL statements for each issue.** A page with one issue costs about 38 statements,
+  a page with 50 about 770: labels, projects, assignees and attachments are read for each issue separately. In the
+  load test with 20 requests per second to each of three endpoints, PostgreSQL used about 13 processor cores. The answers stay
+  correct. Counted with `xact_commit` in `pg_stat_database`, so the numbers are approximate.
 - **A failed webhook delivery is not repeated.** The owner sees it on the settings page and can send it again.
