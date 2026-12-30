@@ -20,9 +20,15 @@ const areas: Readonly<Record<string, string>> = {
     'Private data in direct requests, lists, search, feeds and error texts; foreign ids (IDOR)',
   'api/contract': 'Real responses against the OpenAPI document of the running server',
   'api/integrity': 'PostgreSQL after API operations: rights, counters, links, leftovers of deletes',
+  'api/migration':
+    'Copy of a repository against its source, repeat, wrong token or address, blocked hosts',
+  'api/webhooks':
+    'Signature, payload, filters, a failing or slow receiver, blocked addresses, redirects',
+  'api/files': 'Size, type, renamed files, hostile names and archives, how files are served',
   'api/concurrency': 'Parallel merge, create, close and delete: one effect, a clear answer',
   'ui/journeys':
-    'Sign-up, sign-in, sessions, repositories, issues, review and merge, organizations, search',
+    'Sign-up, sign-in, sessions, repositories, issues, review and merge, organizations, webhooks, search',
+  'ui/files': 'An uploaded SVG with a script, markup in a file name',
   'ui/concurrency': 'Double clicks and a merge from an outdated window',
   'ui/accessibility': 'WCAG 2.1 AA with axe on 12 pages against a baseline of known violations',
   visual: 'Snapshots of the sign-in form, rendered Markdown and code',

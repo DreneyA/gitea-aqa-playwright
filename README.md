@@ -6,11 +6,11 @@ Test automation for a self-hosted [Gitea](https://about.gitea.com) 29.0.0 with P
 checks what hurts most in a Git server: who can do what, whether private data stays private, whether the API
 keeps its contract, and whether the database agrees with the API.
 
-One command starts Gitea and PostgreSQL in Docker, creates the accounts and runs everything. Nothing is
-mocked.
+One command starts Gitea, PostgreSQL and a webhook receiver in Docker, creates the accounts and runs
+everything. Nothing is mocked.
 
-**Status:** API access control, privacy, contract, data integrity, races, UI journeys and accessibility are
-covered. Next: migration, webhooks, files, load. See the [roadmap](#limits-and-roadmap).
+**Status:** API access control, privacy, contract, data integrity, migration, webhooks, files, races, UI journeys
+and accessibility are covered. Next: load. See the [roadmap](#limits-and-roadmap).
 
 ## Run it
 
@@ -28,18 +28,22 @@ Counted by `playwright test --list`, not by hand. CI fails if the numbers are ou
 
 <!-- begin:coverage -->
 
-| Area                     | What is checked                                                                           |   Tests |
-| ------------------------ | ----------------------------------------------------------------------------------------- | ------: |
-| `tests/api/rbac`         | Role × action matrix, token scopes, teams, forks, branch protection                       |      62 |
-| `tests/api/privacy`      | Private data in direct requests, lists, search, feeds and error texts; foreign ids (IDOR) |      33 |
-| `tests/api/contract`     | Real responses against the OpenAPI document of the running server                         |      24 |
-| `tests/api/integrity`    | PostgreSQL after API operations: rights, counters, links, leftovers of deletes            |      19 |
-| `tests/api/concurrency`  | Parallel merge, create, close and delete: one effect, a clear answer                      |       6 |
-| `tests/ui/journeys`      | Sign-up, sign-in, sessions, repositories, issues, review and merge, organizations, search |      32 |
-| `tests/ui/concurrency`   | Double clicks and a merge from an outdated window                                         |       4 |
-| `tests/ui/accessibility` | WCAG 2.1 AA with axe on 12 pages against a baseline of known violations                   |      12 |
-| `tests/visual`           | Snapshots of the sign-in form, rendered Markdown and code                                 |       3 |
-| **Total**                |                                                                                           | **195** |
+| Area                     | What is checked                                                                                     |   Tests |
+| ------------------------ | --------------------------------------------------------------------------------------------------- | ------: |
+| `tests/api/rbac`         | Role × action matrix, token scopes, teams, forks, branch protection                                 |      62 |
+| `tests/api/privacy`      | Private data in direct requests, lists, search, feeds and error texts; foreign ids (IDOR)           |      33 |
+| `tests/api/contract`     | Real responses against the OpenAPI document of the running server                                   |      24 |
+| `tests/api/integrity`    | PostgreSQL after API operations: rights, counters, links, leftovers of deletes                      |      20 |
+| `tests/api/migration`    | Copy of a repository against its source, repeat, wrong token or address, blocked hosts              |      11 |
+| `tests/api/webhooks`     | Signature, payload, filters, a failing or slow receiver, blocked addresses, redirects               |      13 |
+| `tests/api/files`        | Size, type, renamed files, hostile names and archives, how files are served                         |      24 |
+| `tests/api/concurrency`  | Parallel merge, create, close and delete: one effect, a clear answer                                |       6 |
+| `tests/ui/journeys`      | Sign-up, sign-in, sessions, repositories, issues, review and merge, organizations, webhooks, search |      33 |
+| `tests/ui/files`         | An uploaded SVG with a script, markup in a file name                                                |       2 |
+| `tests/ui/concurrency`   | Double clicks and a merge from an outdated window                                                   |       4 |
+| `tests/ui/accessibility` | WCAG 2.1 AA with axe on 12 pages against a baseline of known violations                             |      12 |
+| `tests/visual`           | Snapshots of the sign-in form, rendered Markdown and code                                           |       3 |
+| **Total**                |                                                                                                     | **247** |
 
 A matrix test checks one action for all 6 roles: 48 tests cover 288 role and action pairs.
 
@@ -57,6 +61,10 @@ A matrix test checks one action for all 6 roles: 48 tests cover 288 role and act
 | [F-06](docs/findings.md#f-06) | Issues created while their repository is being deleted stay in the database | Low      |
 | [F-07](docs/findings.md#f-07) | The second of two parallel merges gets `500` instead of a reason            | Low      |
 | [F-08](docs/findings.md#f-08) | A repository name taken at the same moment gives `500` instead of `409`     | Low      |
+| [F-09](docs/findings.md#f-09) | A migration with a rejected token gives `500` instead of a reason           | Low      |
+| [F-10](docs/findings.md#f-10) | A review does not update the comment counter of its pull request            | Low      |
+| [F-11](docs/findings.md#f-11) | A file name of more than 255 characters gives `500`                         | Low      |
+| [F-12](docs/findings.md#f-12) | A file path outside the repository gives `500`                              | Low      |
 
 All except F-05 and F-06 have tests marked with `test.fail`: the assertion states the correct behaviour, and
 the test reports when Gitea fixes it. They are not reported upstream yet. Differences between the API and its
@@ -71,6 +79,7 @@ flowchart LR
     privacy[privacy and IDOR]
     contract[contract]
     integrity[data integrity]
+    integrations[migration, webhooks, files]
     races[races]
     ui[UI journeys]
     a11y[WCAG 2.1 AA with axe]
@@ -87,6 +96,7 @@ flowchart LR
   subgraph docker[Docker Compose, localhost only]
     gitea[Gitea 29.0.0]
     postgres[(PostgreSQL 18)]
+    receiver[webhook receiver]
   end
 
   tests --> fixtures
@@ -95,6 +105,9 @@ flowchart LR
   pages -- browser --> gitea
   db -- read-only role --> postgres
   gitea --> postgres
+  gitea -- signed webhooks --> receiver
+  gitea -- migration from itself --> gitea
+  tests -- recorded deliveries --> receiver
   gitea -. OpenAPI document .-> api
 ```
 
@@ -213,6 +226,10 @@ Every role uses a token with the `write:admin` scope, so only the role can cause
   worker. The price is a slower suite, the gain is any order and full parallelism.
 - **A private object is searched for twice**: by someone who has access, then by someone who has not. An empty
   list proves nothing if the search is broken for everybody.
+- **Webhooks go to a real receiver, not to a mock.** It records the raw bytes, because the signature covers them.
+  Each test has its own address, and the address says how to answer: with an error, late, or with a redirect.
+- **A migration is tested as an ETL job**: compare source and copy field by field, repeat it, break the input. That
+  comparison found a wrong counter in the source (F-10).
 - **The accessibility baseline is exact.** Gitea breaks WCAG rules on every page. The
   [baseline](tests/ui/accessibility/baseline.ts) stores how many elements break each rule, and why. One more is
   a new defect, one less is an outdated baseline. Both fail.
@@ -245,7 +262,8 @@ Risks, priorities and what is left out on purpose: [test strategy](docs/test-str
 - The contract check cannot notice a missing field where the document declares no required fields: 221 of 270
   schemas.
 - Axe finds only a part of accessibility problems. Keyboard use and screen readers are not tested.
-- Next: migration, webhooks, file uploads, and a k6 load test with measured thresholds.
+- A migration is tested from Gitea and from plain Git, not from GitHub or GitLab: that would need a foreign server.
+- Next: a k6 load test with measured thresholds.
 
 ---
 
