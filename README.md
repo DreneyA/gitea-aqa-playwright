@@ -28,16 +28,16 @@ Counted by `playwright test --list`, not by hand. CI fails if the numbers are ou
 
 | Area                     | What is checked                                                                           |   Tests |
 | ------------------------ | ----------------------------------------------------------------------------------------- | ------: |
-| `tests/api/rbac`         | Role × action matrix, token scopes, team visibility, contribution through a fork          |      58 |
+| `tests/api/rbac`         | Role × action matrix, token scopes, teams, forks, branch protection                       |      62 |
 | `tests/api/privacy`      | Private data in direct requests, lists, search, feeds and error texts; foreign ids (IDOR) |      33 |
 | `tests/api/contract`     | Real responses against the OpenAPI document of the running server                         |      24 |
 | `tests/api/integrity`    | PostgreSQL after API operations: rights, counters, links, leftovers of deletes            |      19 |
 | `tests/api/concurrency`  | Parallel merge, create, close and delete: one effect, a clear answer                      |       6 |
-| `tests/ui/journeys`      | Sign-up, sign-in, sessions, repositories, issues, review and merge, organizations, search |      30 |
+| `tests/ui/journeys`      | Sign-up, sign-in, sessions, repositories, issues, review and merge, organizations, search |      32 |
 | `tests/ui/concurrency`   | Double clicks and a merge from an outdated window                                         |       4 |
 | `tests/ui/accessibility` | WCAG 2.1 AA with axe on 12 pages against a baseline of known violations                   |      12 |
 | `tests/visual`           | Snapshots of the sign-in form, rendered Markdown and code                                 |       3 |
-| **Total**                |                                                                                           | **189** |
+| **Total**                |                                                                                           | **195** |
 
 A matrix test checks one action for all 6 roles: 48 tests cover 288 role and action pairs.
 

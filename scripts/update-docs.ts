@@ -15,7 +15,7 @@ import {
 const README = 'README.md';
 
 const areas: Readonly<Record<string, string>> = {
-  'api/rbac': 'Role × action matrix, token scopes, team visibility, contribution through a fork',
+  'api/rbac': 'Role × action matrix, token scopes, teams, forks, branch protection',
   'api/privacy':
     'Private data in direct requests, lists, search, feeds and error texts; foreign ids (IDOR)',
   'api/contract': 'Real responses against the OpenAPI document of the running server',
