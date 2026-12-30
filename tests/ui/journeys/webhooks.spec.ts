@@ -27,10 +27,12 @@ test.describe('As the owner', () => {
     await api.owner.call('post', `${repo}/issues`, { path, body: { title: 'Lost' } });
     await expect.poll(() => hookDeliveries(db, id)).toMatchObject([{ status: 500 }]);
     const [failed] = await endpoint.deliveries();
+    const deliveryId = failed?.headers['x-gitea-delivery'] ?? '';
+    expect(deliveryId).not.toBe('');
 
     await app.webhook.goto(path, id);
     await expect(app.webhook.deliveries).toHaveCount(1);
-    await app.webhook.sendAgain(failed?.headers['x-gitea-delivery'] ?? '');
+    await app.webhook.sendAgain(deliveryId);
 
     await expect(app.webhook.deliveries).toHaveCount(2);
     await expect

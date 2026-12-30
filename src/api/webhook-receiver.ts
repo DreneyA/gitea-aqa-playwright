@@ -31,7 +31,9 @@ export function openWebhookEndpoint(answer: Answer = {}): WebhookEndpoint {
   return {
     url: url.href,
     async deliveries() {
-      const response = await fetch(`${env.webhookReceiverUrl}/deliveries/${id}`);
+      const response = await fetch(`${env.webhookReceiverUrl}/deliveries/${id}`, {
+        redirect: 'error',
+      });
       if (!response.ok) throw new Error(`The webhook receiver returned ${response.status}`);
       return (await response.json()) as Delivery[];
     },

@@ -184,7 +184,7 @@ test('events of one moment are all delivered, each exactly once', async ({ api, 
   await Promise.all(expected.map((title) => openIssue(api.owner, path, title)));
 
   const deliveries = await received(endpoint, expected.length);
-  expect(titles(deliveries).sort()).toEqual(expected);
+  expect(titles(deliveries).sort()).toEqual(expected.toSorted());
   const ids = new Set(deliveries.map(({ headers }) => headers['x-gitea-delivery']));
   expect(ids.size).toBe(expected.length);
 });

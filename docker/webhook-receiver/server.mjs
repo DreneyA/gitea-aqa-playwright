@@ -22,9 +22,14 @@ const server = createServer((request, response) => {
     const chunks = [];
     request.on('data', (chunk) => chunks.push(chunk));
     request.on('end', () => {
+      const statuses = (searchParams.get('status') ?? '200').split(',').map(Number);
+      // Node throws on an invalid status, which would stop the receiver for every other test.
+      if (!statuses.every((status) => status >= 200 && status <= 599)) {
+        response.writeHead(400).end('invalid status');
+        return;
+      }
       const recorded = deliveries.get(id) ?? [];
-      const statuses = (searchParams.get('status') ?? '200').split(',');
-      const status = Number(statuses[recorded.length] ?? statuses.at(-1));
+      const status = statuses[recorded.length] ?? statuses.at(-1);
       const location = searchParams.get('location');
       // The body stays a string: the signature covers the exact bytes.
       const body = Buffer.concat(chunks).toString('utf8');
@@ -33,7 +38,9 @@ const server = createServer((request, response) => {
         response.writeHead(status, location ? { Location: location } : {});
         response.end('recorded');
       };
-      setTimeout(answer, Number(searchParams.get('delay') ?? 0));
+      const timer = setTimeout(answer, Number(searchParams.get('delay') ?? 0));
+      // Gitea gave up waiting. The request itself is closed as soon as its body is read.
+      response.on('close', () => clearTimeout(timer));
     });
   } else {
     response.statusCode = 404;
