@@ -1,0 +1,124 @@
+import type { ApiResult, GiteaClient } from '../../../src/api/client.ts';
+import { accounts } from '../../../src/config/roles.ts';
+import { closeEvents, mergedPullRequest, repositoryCounters } from '../../../src/db/queries.ts';
+import { expect, test } from '../../../src/fixtures/index.ts';
+import { openPullRequest } from '../../../src/fixtures/pull-requests.ts';
+import type { RepositoryRef } from '../../../src/api/types.ts';
+
+const repo = '/repos/{owner}/{repo}';
+
+const together = <T>(count: number, send: (n: number) => Promise<T>): Promise<T[]> =>
+  Promise.all(Array.from({ length: count }, (_, n) => send(n)));
+
+const statuses = (results: readonly ApiResult<unknown>[]): number[] =>
+  results.map(({ status }) => status).sort((a, b) => a - b);
+
+const mergeTogether = (client: GiteaClient, ref: RepositoryRef, index: number) =>
+  together(3, () =>
+    client.send('post', `${repo}/pulls/{index}/merge`, {
+      path: { ...ref, index },
+      body: { do: 'merge' },
+    }),
+  );
+
+test('parallel merges of one pull request merge it once', async ({ api, db, repositories }) => {
+  const path = await repositories.create();
+  const index = await openPullRequest(api.owner, path);
+
+  const results = await mergeTogether(api.owner, path, index);
+
+  expect(results.filter(({ status }) => status === 200)).toHaveLength(1);
+  const { id = 0 } = await api.owner.call('get', repo, { path });
+  const [head, ...history] = await api.owner.call('get', `${repo}/commits`, { path });
+  expect(head?.parents).toHaveLength(2);
+  // The merge, the commit of the pull request and the first commit.
+  expect(history).toHaveLength(2);
+  expect(await mergedPullRequest(db, id)).toEqual({
+    has_merged: true,
+    is_closed: true,
+    merged_commit_id: head?.sha,
+    merger: accounts.owner.username,
+  });
+  const { stored, counted } = await repositoryCounters(db, id);
+  expect(stored).toEqual(counted);
+  expect(stored).toMatchObject({ pulls: 1, closedPulls: 1 });
+});
+
+test('a merge that comes second is refused with a reason', async ({ api, repositories }) => {
+  const path = await repositories.create();
+  const index = await openPullRequest(api.owner, path);
+
+  const results = await mergeTogether(api.owner, path, index);
+
+  // A merge sent after the first one has finished gets this answer.
+  const late = await api.owner.send('post', `${repo}/pulls/{index}/merge`, {
+    path: { ...path, index },
+    body: { do: 'merge' },
+  });
+  expect(late).toMatchObject({ status: 405, body: { message: 'The PR is already merged' } });
+  test.fail(true, 'docs/findings.md F-07: Gitea answers 500 with an empty message');
+  expect(statuses(results)).toEqual([200, 405, 405]);
+});
+
+test('a repository name taken at the same moment is a conflict', async ({ api, repositories }) => {
+  const rounds: number[][] = [];
+  // The server may also finish one request before it checks the other. One round is not a proof.
+  for (let round = 0; round < 5; round++) {
+    const { repo: name } = repositories.reserve();
+    rounds.push(
+      statuses(await together(2, () => api.owner.send('post', '/user/repos', { body: { name } }))),
+    );
+  }
+
+  expect(rounds.map(([created]) => created)).toEqual(rounds.map(() => 201));
+  test.fail(true, 'docs/findings.md F-08: Gitea answers 500 with an empty message');
+  expect(rounds).toEqual(rounds.map(() => [201, 409]));
+});
+
+test('issues created in parallel get numbers without gaps', async ({ api, db, repositories }) => {
+  const path = await repositories.create();
+
+  const created = await together(10, (n) =>
+    api.owner.call('post', `${repo}/issues`, { path, body: { title: `Issue ${n}` } }),
+  );
+
+  const numbers = created.map(({ number = 0 }) => number).sort((a, b) => a - b);
+  expect(numbers).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  const { id = 0 } = await api.owner.call('get', repo, { path });
+  const { stored } = await repositoryCounters(db, id);
+  expect(stored).toMatchObject({ issues: 10, closedIssues: 0 });
+});
+
+test('an issue closed by parallel requests is counted once', async ({ api, db, repositories }) => {
+  const path = await repositories.create();
+  const issue = await api.owner.call('post', `${repo}/issues`, { path, body: { title: 'Close' } });
+
+  const results = await together(4, () =>
+    api.owner.send('patch', `${repo}/issues/{index}`, {
+      path: { ...path, index: issue.number ?? 0 },
+      body: { state: 'closed' },
+    }),
+  );
+
+  expect(statuses(results)[0]).toBe(201);
+  const { id = 0 } = await api.owner.call('get', repo, { path });
+  const { stored } = await repositoryCounters(db, id);
+  expect(stored).toMatchObject({ issues: 1, closedIssues: 1 });
+  expect(await closeEvents(db, issue.id ?? 0)).toBe(1);
+});
+
+test('a fork and its source can be deleted at the same time', async ({ api, repositories }) => {
+  const source = await repositories.create({ private: false });
+  const fork = { ...source, owner: accounts.writer.username };
+  repositories.track(fork);
+  await api.writer.call('post', `${repo}/forks`, { path: source, body: {} });
+
+  const results = await Promise.all([
+    api.owner.send('delete', repo, { path: source }),
+    api.writer.send('delete', repo, { path: fork }),
+  ]);
+
+  expect(statuses(results)[0]).toBe(204);
+  test.fail(true, 'docs/findings.md F-04: one request ends in a database deadlock');
+  expect(statuses(results)).toEqual([204, 204]);
+});
