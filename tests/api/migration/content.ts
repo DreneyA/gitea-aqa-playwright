@@ -70,11 +70,19 @@ export async function readContent(client: GiteaClient, path: RepositoryRef) {
   const comments = await client.call('get', `${repo}/issues/comments`, { path });
   const pulls = await client.call('get', `${repo}/pulls`, all);
   const releases = await client.call('get', `${repo}/releases`, { path });
+  const reviews = await Promise.all(
+    pulls.map(async ({ number = 0 }) => {
+      const target = { path: { ...path, index: number } };
+      return { number, items: await client.call('get', `${repo}/pulls/{index}/reviews`, target) };
+    }),
+  );
 
   const byNumber = (a: { number?: number }, b: { number?: number }) =>
     (a.number ?? 0) - (b.number ?? 0);
   return {
-    branches: branches.map(({ name, commit }) => ({ name, sha: commit?.id })),
+    branches: branches
+      .map(({ name = '', commit }) => ({ name, sha: commit?.id }))
+      .sort((a, b) => a.name.localeCompare(b.name)),
     tags: tags.map(({ name, commit }) => ({ name, sha: commit?.sha })),
     labels: labels.map(({ name, color, description }) => ({ name, color, description })),
     milestones: milestones.map((item) => ({
@@ -96,6 +104,7 @@ export async function readContent(client: GiteaClient, path: RepositoryRef) {
       labels: item.labels?.map(({ name }) => name),
       milestone: item.milestone?.title,
     })),
+    // Not sorted: the order of a conversation is a part of it.
     comments: comments.map(({ body, user }) => ({ body, author: user?.login })),
     pulls: pulls.toSorted(byNumber).map((item) => ({
       number: item.number,
@@ -104,6 +113,15 @@ export async function readContent(client: GiteaClient, path: RepositoryRef) {
       head: item.head?.sha,
       base: item.base?.ref,
     })),
+    // Without the commit, which is lost: see F-13 and its own test.
+    reviews: reviews.toSorted(byNumber).flatMap(({ number, items }) =>
+      items.map((item) => ({
+        number,
+        state: item.state,
+        body: item.body,
+        author: item.user?.login,
+      })),
+    ),
     releases: releases.map(({ tag_name, name, body }) => ({ tag: tag_name, name, body })),
   };
 }

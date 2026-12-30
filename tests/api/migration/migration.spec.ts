@@ -6,6 +6,7 @@ import { accounts } from '../../../src/config/roles.ts';
 import { env } from '../../../src/config/env.ts';
 import { repositoryCounters } from '../../../src/db/queries.ts';
 import { expect, test as base } from '../../../src/fixtures/index.ts';
+import { openPullRequest } from '../../../src/fixtures/pull-requests.ts';
 import { fillRepository, readContent } from './content.ts';
 
 const repo = '/repos/{owner}/{repo}';
@@ -84,6 +85,7 @@ test(
       issues: 4,
       comments: 2,
       pulls: 2,
+      reviews: 1,
       releases: 1,
     });
     expect(await readContent(api.writer, target)).toEqual(expected);
@@ -119,6 +121,38 @@ test('a repeated migration is refused under the same name and equal under a new 
   expect(await readContent(api.writer, target)).toEqual(before);
   expect(newName.status).toBe(201);
   expect(await readContent(api.writer, second)).toEqual(await readContent(api.owner, source));
+});
+
+test('an outdated approval is still outdated in the copy', async ({
+  api,
+  repositories,
+  sourceToken: token,
+}) => {
+  const source = await repositories.create({ collaborators: { writer: 'write' } });
+  const index = await openPullRequest(api.owner, source, { branch: 'change' });
+  await api.writer.call('post', `${repo}/pulls/{index}/reviews`, {
+    path: { ...source, index },
+    body: { event: 'APPROVED', body: 'Looks good' },
+  });
+  await api.owner.call('post', `${repo}/contents/{filepath}`, {
+    path: { ...source, filepath: 'not-reviewed.txt' },
+    body: { content: '', message: 'Add after the approval', branch: 'change' },
+  });
+  const readApproval = async (client: GiteaClient, ref: RepositoryRef) => {
+    const path = { ...ref, index };
+    const [review] = await client.call('get', `${repo}/pulls/{index}/reviews`, { path });
+    return { state: review?.state, stale: review?.stale, commit: review?.commit_id };
+  };
+  const approval = { state: 'APPROVED', stale: true, commit: expect.stringMatching(/^\w{40}$/) };
+  await expect.poll(() => readApproval(api.owner, source)).toEqual(approval);
+  const target = repositories.reserve(accounts.writer.username);
+
+  expect((await migrateAll(api.writer, { source, target, token })).status).toBe(201);
+
+  const copy = await readApproval(api.writer, target);
+  expect(copy.state).toBe('APPROVED');
+  test.fail(true, 'docs/findings.md F-13: the commit and the "stale" mark are lost');
+  expect(copy).toEqual(await readApproval(api.owner, source));
 });
 
 test('a source that does not exist gives a reason, and the name can be used again', async ({
@@ -193,8 +227,8 @@ test('a token in the source address is neither stored nor shown', async ({
   expect(failed.status).toBe(422);
   expect(JSON.stringify([migrated, failed])).not.toContain(token);
   const stored = await db.rows(
-    `SELECT original_url FROM repository WHERE lower_name = ANY($1)
-     UNION ALL SELECT description FROM notice WHERE description LIKE '%' || $2 || '%'`,
+    `SELECT to_jsonb(r)::text AS row FROM repository r WHERE lower_name = ANY($1)
+     UNION ALL SELECT to_jsonb(n)::text FROM notice n WHERE description LIKE '%' || $2 || '%'`,
     [[target.repo, other.repo], other.repo],
   );
   expect(stored).toHaveLength(3);
