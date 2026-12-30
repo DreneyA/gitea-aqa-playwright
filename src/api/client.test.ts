@@ -21,6 +21,7 @@ for (const url of ['https://gitea.com/attachments/1', 'http://example.com/', '//
   test(`never sends the token to ${url}`, async () => {
     const { client, requested } = fakeContext(200);
     await assert.rejects(client.statusOf(url), /Refusing to run/);
+    await assert.rejects(client.download(url), /Refusing to run/);
     assert.deepEqual(requested, []);
   });
 }

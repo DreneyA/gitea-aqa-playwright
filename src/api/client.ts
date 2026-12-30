@@ -20,10 +20,19 @@ export interface ClientOptions {
   readonly returnScopeErrors?: boolean;
 }
 
+export interface DownloadedFile {
+  readonly status: number;
+  /** Names are in lower case. */
+  readonly headers: Readonly<Record<string, string>>;
+  readonly content: Buffer;
+}
+
 export interface UploadedFile {
   readonly name: string;
   readonly mimeType: string;
   readonly buffer: Buffer;
+  /** Replaces the name. A form cannot carry every character, a query parameter can. */
+  readonly nameInQuery?: string;
 }
 
 interface RawOptions {
@@ -109,23 +118,47 @@ export class GiteaClient {
     return body as SuccessBody<M, P>;
   }
 
-  /** Attaches a file to an issue and must succeed. The typed methods cover JSON bodies only. */
-  async attach(
+  /** Attaches a file to an issue and returns any status. The typed methods cover JSON bodies only. */
+  async sendAttachment(
     issue: RepositoryRef & { index: number },
-    file: UploadedFile,
-  ): Promise<Schemas['Attachment']> {
-    const url = buildUrl('/repos/{owner}/{repo}/issues/{index}/assets', { path: { ...issue } });
+    { nameInQuery, ...file }: UploadedFile,
+  ): Promise<ApiResult<Schemas['Attachment']>> {
+    const url = buildUrl('/repos/{owner}/{repo}/issues/{index}/assets', {
+      path: { ...issue },
+      query: { name: nameInQuery },
+    });
     const { status, body } = await this.#request(url, {
       method: 'POST',
       multipart: { attachment: file },
     });
-    if (status !== 201) throw new Error(`POST ${url} returned ${status}: ${JSON.stringify(body)}`);
+    return { status, body: body as Schemas['Attachment'] | ApiErrorBody };
+  }
+
+  /** Attaches a file to an issue and must succeed. */
+  async attach(
+    issue: RepositoryRef & { index: number },
+    file: UploadedFile,
+  ): Promise<Schemas['Attachment']> {
+    const { status, body } = await this.sendAttachment(issue, file);
+    if (status !== 201) {
+      throw new Error(`Attaching ${file.name} returned ${status}: ${JSON.stringify(body)}`);
+    }
     return body as Schemas['Attachment'];
   }
 
   /** Reads a page or a file outside the API, for example an attachment. Returns the status only. */
   async statusOf(url: string): Promise<number> {
     return (await this.#fetch(url, { method: 'GET' })).status();
+  }
+
+  /** Reads a file outside the API with its headers: they decide what a browser does with it. */
+  async download(url: string): Promise<DownloadedFile> {
+    const response = await this.#fetch(url, { method: 'GET' });
+    return {
+      status: response.status(),
+      headers: response.headers(),
+      content: await response.body(),
+    };
   }
 
   async dispose(): Promise<void> {
