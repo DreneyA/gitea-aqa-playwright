@@ -11,7 +11,7 @@
 //   - locking an issue needs admin rights in the API, write access is enough in the UI
 import type { ApiResult, GiteaClient } from '../../../src/api/client.ts';
 import type { RepositoryRef } from '../../../src/api/types.ts';
-import type { Role } from '../../../src/config/roles.ts';
+import { accounts, type Role } from '../../../src/config/roles.ts';
 
 export const roles = [
   'admin',
@@ -226,7 +226,7 @@ export const privateRepository: readonly Action<RepositoryTarget>[] = [
     expected: row(204, 204, 403, 403, 404, 404),
     run: (client, target) =>
       client.send('put', `${repo}/collaborators/{collaborator}`, {
-        path: { ...base(target), collaborator: 'aqa-outsider' },
+        path: { ...base(target), collaborator: accounts.outsider.username },
         body: { permission: 'admin' },
       }),
   },
@@ -277,7 +277,7 @@ export const privateRepository: readonly Action<RepositoryTarget>[] = [
     run: (client, target) =>
       client.send('post', `${repo}/transfer`, {
         path: base(target),
-        body: { new_owner: 'aqa-writer' },
+        body: { new_owner: accounts.writer.username },
       }),
   },
   {
@@ -377,7 +377,7 @@ export const privateOrganization: readonly Action<OrganizationTarget>[] = [
     expected: row(204, 204, 403, 403, 404, 404),
     run: (client, { writersTeam }) =>
       client.send('put', '/teams/{id}/members/{username}', {
-        path: { id: writersTeam, username: 'aqa-outsider' },
+        path: { id: writersTeam, username: accounts.outsider.username },
       }),
   },
   {

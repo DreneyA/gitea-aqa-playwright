@@ -3,6 +3,7 @@ import type { RepositoryRef } from '../../../src/api/types.ts';
 import { accounts, type Role } from '../../../src/config/roles.ts';
 import { expect, test } from '../../../src/fixtures/index.ts';
 import type { RepositoryFactory } from '../../../src/fixtures/repositories.ts';
+import type { UserFactory } from '../../../src/fixtures/users.ts';
 import {
   privateOrganization,
   privateRepository,
@@ -11,6 +12,7 @@ import {
   siteAdministration,
   type Action,
   type RepositoryTarget,
+  type SiteTarget,
 } from './matrix.ts';
 
 /**
@@ -82,6 +84,11 @@ async function arrangeRepository(
   return target;
 }
 
+/** The lists need no target of their own. */
+function arrangeUser(users: UserFactory, { readOnly }: Action<SiteTarget>): Promise<SiteTarget> {
+  return readOnly ? Promise.resolve(accounts.reader) : users.create();
+}
+
 test.describe('Private repository', () => {
   for (const action of privateRepository) {
     test(action.name, async ({ api, repositories }) => {
@@ -133,7 +140,7 @@ test.describe('Site administration', () => {
         outsider: await connect(accounts.outsider, scopes),
         anonymous: api.anonymous,
       };
-      const observed = await observe(action, clients, () => users.create());
+      const observed = await observe(action, clients, () => arrangeUser(users, action));
       expect(observed).toEqual(action.expected);
     });
   }
