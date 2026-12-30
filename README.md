@@ -17,7 +17,8 @@ accessibility and a short load test are covered. What is missing on purpose: [li
 You need Docker with Compose, and Node.js 24 to 26.
 
 ```sh
-npm ci && npm run e2e
+npm ci
+npm run e2e
 ```
 
 `npm run stand:down` removes the stand and its data. More commands are [below](#commands).
@@ -71,6 +72,16 @@ A matrix test checks one action for all 6 roles: 48 tests cover 288 role and act
 All except F-05 and F-06 have tests marked with `test.fail`: the assertion states the correct behaviour, and
 the test reports when Gitea fixes it. They are not reported upstream yet. Differences between the API and its
 documentation are listed separately in [contract deviations](docs/contract-deviations.md).
+
+## Where to look first
+
+| File                                                                                       | What it shows                                                         |
+| ------------------------------------------------------------------------------------------ | --------------------------------------------------------------------- |
+| [`rbac/matrix.ts`](tests/api/rbac/matrix.ts)                                               | Access rules as data: the tests and the tables below come from it     |
+| [`integrity/deletion.spec.ts`](tests/api/integrity/deletion.spec.ts)                       | What a delete leaves in a database without foreign keys               |
+| [`concurrency/parallel-requests.spec.ts`](tests/api/concurrency/parallel-requests.spec.ts) | Races: one effect, a clear answer, and three defects that they showed |
+| [`fixtures/index.ts`](src/fixtures/index.ts)                                               | Roles, test data, and cleanup that also runs after a failure          |
+| [`config/local-target.ts`](src/config/local-target.ts)                                     | The guard that refuses any server except the local stand              |
 
 ## Response time
 
