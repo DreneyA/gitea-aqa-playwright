@@ -1,8 +1,9 @@
 # Test strategy
 
 Target: Gitea 29.0.0 with PostgreSQL 18.7, started locally from [`compose.yaml`](../compose.yaml).
-Status: stage 2. API access control, privacy, contract and data integrity are covered, current numbers are in
-the [README](../README.md#coverage). Numbers marked "target" are plans, not results.
+Status: stage 3. API access control, privacy, contract, data integrity, races, UI journeys and accessibility
+are covered, current numbers are in the [README](../README.md#coverage). Numbers marked "target" are plans,
+not results.
 
 Facts below were checked on 2026-12-29 against the running instance, its `/openapi3.v1.json`, the live
 database schema and the `v29.0.0` source tag.
@@ -94,7 +95,20 @@ The targets are a guide. A test that adds no new risk coverage is not written.
   protection and PR review, and each target control was reachable.
 - Some icon-only controls have no accessible name. If a test needs one, it is scoped through a named parent.
   An exception to the locator rule needs an inline ESLint disable with a reason.
-- axe reports WCAG A/AA violations on every page checked. The accessibility suite needs a baseline from day one.
+- axe reports WCAG A/AA violations on every page checked, so the suite works against a
+  [baseline](../tests/ui/accessibility/baseline.ts). It stores the exact number of elements per rule and page,
+  with a reason per rule. A new violation fails the test, and so does an entry that is no longer true. Known
+  gap: a fixed element and a new broken one of the same rule on the same page cancel each other out.
+- Automated rules find only a part of accessibility problems. Keyboard use and screen readers are not tested.
+- Pop-up messages have no role. Tests look for their text in the document.
+- Gitea warns about a lost update: the second person who saves an issue text gets an error and does not
+  overwrite the first.
+
+### Races
+
+- A race test asserts what must hold for any order of requests: one effect, correct counters, a clear answer
+  for the loser. It does not assert who wins.
+- If the server can also answer correctly by luck, the test repeats the race, see F-08.
 
 ## 4. Test data and isolation
 
@@ -120,11 +134,10 @@ The targets are a guide. A test that adds no new risk coverage is not written.
 Seen during exploration. They become [findings](findings.md) only after they are reproduced and the cause is
 known.
 
-| Observation                                                                                 | Evidence                                                                                               | Next step |
-| ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | --------- |
-| Parallel merge of one PR: one request returns `200`, the others `500` with an empty message | 8 of 8 attempts with 3 parallel requests. Data stayed correct. Log: `PullRequest[n] already merged`    | Stage 3   |
-| Migration from Gitea with an invalid token returns `500` with an empty message              | `IsAuthenticationError` handles GitHub and Bitbucket errors but not Gitea ones, which would give `422` | Stage 4   |
-| A failed migration leaves an empty repository that blocks a retry under the same name       | Seen for an invalid token and a missing source. May be intended for the retry page in the UI           | Stage 4   |
+| Observation                                                                           | Evidence                                                                                               | Next step |
+| ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | --------- |
+| Migration from Gitea with an invalid token returns `500` with an empty message        | `IsAuthenticationError` handles GitHub and Bitbucket errors but not Gitea ones, which would give `422` | Stage 4   |
+| A failed migration leaves an empty repository that blocks a retry under the same name | Seen for an invalid token and a missing source. May be intended for the retry page in the UI           | Stage 4   |
 
 A suspected vulnerability is never committed here. It is reported privately under Gitea's
 [SECURITY.md](https://github.com/go-gitea/gitea/blob/v29.0.0/SECURITY.md).
@@ -163,8 +176,9 @@ src/db/                 SELECT-only queries
 src/builders/           Unique test data
 src/fixtures/           Roles, API clients, data with cleanup
 src/pages/              Page Objects and components, no assertions
-tests/api/              rbac, privacy, contract, integrity, migration, webhooks, files
-tests/ui/               auth, repository, issues, pull requests, organizations, a11y, visual
+tests/api/              rbac, privacy, contract, integrity, concurrency, later migration, webhooks, files
+tests/ui/               journeys, concurrency, accessibility
+tests/visual/           Snapshots, compared in the Playwright container
 perf/                   k6 scripts and the recorded baseline
 eslint-rules/           Custom rule for the project bans, with tests
 docs/                   Strategy, findings, contract deviations
@@ -175,6 +189,9 @@ docs/                   Strategy, findings, contract deviations
 - TypeScript stays on 6.0.x. The latest is 7.1.2, but `typescript-eslint` 8.79.0 supports versions below 6.1.0.
 - `openapi-typescript` 7.13.0 declares TypeScript 5 as its peer. It works with 6.0.3, so `package.json`
   overrides the peer. The generated file is committed, and CI fails if it differs from the running Gitea.
-- k6 and visual snapshots run in Linux containers, so results do not depend on the host system.
+- Visual snapshots are made and compared only in the Playwright container, so fonts do not depend on the host.
+  The container shares the network of Gitea: `localhost:3300` is the same address, and the base URL guard
+  needs no exception. There are 3 snapshots, of parts of a page without unique names. k6 will also run in a
+  container.
 - CI runs on Node.js 24, the oldest supported version. The types come from the same version.
 - Images are pinned by version and digest.

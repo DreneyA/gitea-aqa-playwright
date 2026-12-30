@@ -20,7 +20,12 @@ const areas: Readonly<Record<string, string>> = {
     'Private data in direct requests, lists, search, feeds and error texts; foreign ids (IDOR)',
   'api/contract': 'Real responses against the OpenAPI document of the running server',
   'api/integrity': 'PostgreSQL after API operations: rights, counters, links, leftovers of deletes',
-  ui: 'Browser journeys: sign-in, repository, issue',
+  'api/concurrency': 'Parallel merge, create, close and delete: one effect, a clear answer',
+  'ui/journeys':
+    'Sign-up, sign-in, sessions, repositories, issues, review and merge, organizations, search',
+  'ui/concurrency': 'Double clicks and a merge from an outdated window',
+  'ui/accessibility': 'WCAG 2.1 AA with axe on 12 pages against a baseline of known violations',
+  visual: 'Snapshots of the sign-in form, rendered Markdown and code',
 };
 
 interface Suite {
@@ -38,6 +43,7 @@ function* testFiles({ specs = [], suites = [] }: Suite): Generator<string> {
 function coverage(): string {
   const cli = 'node_modules/@playwright/test/cli.js';
   const output = execFileSync(process.execPath, [cli, 'test', '--list', '--reporter=json'], {
+    env: { ...process.env, VISUAL_TESTS: '1' },
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,
   });

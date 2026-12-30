@@ -11,14 +11,16 @@ still fails the test.
 Not reported upstream yet. A suspected vulnerability would not appear here, see the
 [test strategy](test-strategy.md#5-observations-to-confirm).
 
-| Id            | Defect                                                                      | Severity | Test                                      |
-| ------------- | --------------------------------------------------------------------------- | -------- | ----------------------------------------- |
-| [F-01](#f-01) | Deleting an organization that has repositories returns `500`                | Medium   | `tests/api/integrity/deletion.spec.ts`    |
-| [F-02](#f-02) | Deleting an issue leaves wrong counters on its labels                       | Medium   | `tests/api/integrity/counters.spec.ts`    |
-| [F-03](#f-03) | Deleting an organization leaves rows in three tables                        | Low      | `tests/api/integrity/deletion.spec.ts`    |
-| [F-04](#f-04) | Deleting a fork together with its source ends in a deadlock                 | Medium   | Not automated yet, planned with the races |
-| [F-05](#f-05) | The activity feed crashes while a repository is being deleted               | Low      | Not automated, needs exact timing         |
-| [F-06](#f-06) | Issues created while their repository is being deleted stay in the database | Low      | Not automated yet, planned with the races |
+| Id            | Defect                                                                      | Severity | Test                                              |
+| ------------- | --------------------------------------------------------------------------- | -------- | ------------------------------------------------- |
+| [F-01](#f-01) | Deleting an organization that has repositories returns `500`                | Medium   | `tests/api/integrity/deletion.spec.ts`            |
+| [F-02](#f-02) | Deleting an issue leaves wrong counters on its labels                       | Medium   | `tests/api/integrity/counters.spec.ts`            |
+| [F-03](#f-03) | Deleting an organization leaves rows in three tables                        | Low      | `tests/api/integrity/deletion.spec.ts`            |
+| [F-04](#f-04) | Deleting a fork together with its source ends in a deadlock                 | Medium   | `tests/api/concurrency/parallel-requests.spec.ts` |
+| [F-05](#f-05) | The activity feed crashes while a repository is being deleted               | Low      | Not automated, needs exact timing                 |
+| [F-06](#f-06) | Issues created while their repository is being deleted stay in the database | Low      | Not automated, it would leave broken rows         |
+| [F-07](#f-07) | The second of two parallel merges gets `500` instead of a reason            | Low      | `tests/api/concurrency/parallel-requests.spec.ts` |
+| [F-08](#f-08) | A repository name taken at the same moment gives `500` instead of `409`     | Low      | `tests/api/concurrency/parallel-requests.spec.ts` |
 
 ## F-01
 
@@ -109,6 +111,36 @@ Not reported upstream yet. A suspected vulnerability would not appear here, see 
 - Cause: issue creation does not check inside its transaction that the repository still exists, and there is
   no foreign key to refuse the row. The indexer returns an issue that it cannot load to the queue without a
   limit of attempts (`modules/indexer/issues/indexer.go`).
+
+- Not automated: every run would leave rows that no request can remove.
+
+## F-07
+
+**Two parallel merges of one pull request: one gets `200`, the other `500` with an empty message.**
+
+1. Open a pull request without conflicts.
+2. Send two `POST /repos/{owner}/{repo}/pulls/{index}/merge` in parallel.
+
+- Expected: `405 The PR is already merged`, the answer to a merge that is sent a moment later.
+- Actual: `200` and `500` in 24 of 24 attempts. The log has `PullRequest[n] already merged`.
+- Data stays correct: one merge commit, one state in the database, right counters. A separate test checks it.
+- Impact: a merge bot takes a merged pull request for a server error, and monitoring counts one.
+- Cause: `MarkAsMerged` in `services/pull/merge.go` returns a plain `fmt.Errorf` instead of `ErrHasMerged`.
+  `writeMergeError` in `routers/api/v1/repo/pull.go` does not recognise it.
+
+## F-08
+
+**Two parallel requests for a repository with the same name: one gets `201`, the other `500` with an empty
+message.**
+
+- Expected: `409`, the answer when the name was taken earlier.
+- Actual: with three parallel requests, 20 of 24 attempts had at least one `500`. The rest had only `409`,
+  because the server had finished the first request in time. The test repeats the race five times.
+- Data stays correct: one repository is created.
+- Impact: a script that creates repositories cannot tell a taken name from an outage.
+- Cause: `services/repository/create.go` looks for the name first and inserts the row later. In between the
+  other request inserts it, and the database refuses the second row
+  (`violates unique constraint "UQE_repository_s"`). This error is not turned into `ErrRepoAlreadyExist`.
 
 ## Observations
 

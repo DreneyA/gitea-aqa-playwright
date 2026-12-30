@@ -7,8 +7,8 @@ keeps its contract, and whether the database agrees with the API.
 One command starts Gitea and PostgreSQL in Docker, creates the accounts and runs everything. Nothing is
 mocked.
 
-**Status:** API access control, privacy, contract and data integrity are covered. The UI has 3 tests so far.
-Next: UI journeys, accessibility, migration, webhooks, files, load. See the [roadmap](#limits-and-roadmap).
+**Status:** API access control, privacy, contract, data integrity, races, UI journeys and accessibility are
+covered. Next: migration, webhooks, files, load. See the [roadmap](#limits-and-roadmap).
 
 ## Run it
 
@@ -26,14 +26,18 @@ Counted by `playwright test --list`, not by hand. CI fails if the numbers are ou
 
 <!-- begin:coverage -->
 
-| Area                  | What is checked                                                                           |   Tests |
-| --------------------- | ----------------------------------------------------------------------------------------- | ------: |
-| `tests/api/rbac`      | Role × action matrix, token scopes, team visibility, contribution through a fork          |      58 |
-| `tests/api/privacy`   | Private data in direct requests, lists, search, feeds and error texts; foreign ids (IDOR) |      33 |
-| `tests/api/contract`  | Real responses against the OpenAPI document of the running server                         |      24 |
-| `tests/api/integrity` | PostgreSQL after API operations: rights, counters, links, leftovers of deletes            |      19 |
-| `tests/ui`            | Browser journeys: sign-in, repository, issue                                              |       3 |
-| **Total**             |                                                                                           | **137** |
+| Area                     | What is checked                                                                           |   Tests |
+| ------------------------ | ----------------------------------------------------------------------------------------- | ------: |
+| `tests/api/rbac`         | Role × action matrix, token scopes, team visibility, contribution through a fork          |      58 |
+| `tests/api/privacy`      | Private data in direct requests, lists, search, feeds and error texts; foreign ids (IDOR) |      33 |
+| `tests/api/contract`     | Real responses against the OpenAPI document of the running server                         |      24 |
+| `tests/api/integrity`    | PostgreSQL after API operations: rights, counters, links, leftovers of deletes            |      19 |
+| `tests/api/concurrency`  | Parallel merge, create, close and delete: one effect, a clear answer                      |       6 |
+| `tests/ui/journeys`      | Sign-up, sign-in, sessions, repositories, issues, review and merge, organizations, search |      30 |
+| `tests/ui/concurrency`   | Double clicks and a merge from an outdated window                                         |       4 |
+| `tests/ui/accessibility` | WCAG 2.1 AA with axe on 12 pages against a baseline of known violations                   |      12 |
+| `tests/visual`           | Snapshots of the sign-in form, rendered Markdown and code                                 |       3 |
+| **Total**                |                                                                                           | **189** |
 
 A matrix test checks one action for all 6 roles: 48 tests cover 288 role and action pairs.
 
@@ -49,9 +53,11 @@ A matrix test checks one action for all 6 roles: 48 tests cover 288 role and act
 | [F-04](docs/findings.md#f-04) | Deleting a fork together with its source ends in a deadlock                 | Medium   |
 | [F-05](docs/findings.md#f-05) | The activity feed crashes while a repository is being deleted               | Low      |
 | [F-06](docs/findings.md#f-06) | Issues created while their repository is being deleted stay in the database | Low      |
+| [F-07](docs/findings.md#f-07) | The second of two parallel merges gets `500` instead of a reason            | Low      |
+| [F-08](docs/findings.md#f-08) | A repository name taken at the same moment gives `500` instead of `409`     | Low      |
 
-F-01 to F-03 have tests marked with `test.fail`: the assertion states the correct behaviour, and the test
-reports when Gitea fixes it. They are not reported upstream yet. Differences between the API and its
+All except F-05 and F-06 have tests marked with `test.fail`: the assertion states the correct behaviour, and
+the test reports when Gitea fixes it. They are not reported upstream yet. Differences between the API and its
 documentation are listed separately in [contract deviations](docs/contract-deviations.md).
 
 ## Architecture
@@ -63,7 +69,10 @@ flowchart LR
     privacy[privacy and IDOR]
     contract[contract]
     integrity[data integrity]
+    races[races]
     ui[UI journeys]
+    a11y[WCAG 2.1 AA with axe]
+    visual[visual snapshots]
   end
 
   subgraph framework[src]
@@ -202,6 +211,13 @@ Every role uses a token with the `write:admin` scope, so only the role can cause
   worker. The price is a slower suite, the gain is any order and full parallelism.
 - **A private object is searched for twice**: by someone who has access, then by someone who has not. An empty
   list proves nothing if the search is broken for everybody.
+- **The accessibility baseline is exact.** Gitea breaks WCAG rules on every page. The
+  [baseline](tests/ui/accessibility/baseline.ts) stores how many elements break each rule, and why. One more is
+  a new defect, one less is an outdated baseline. Both fail.
+- **Snapshots exist in one environment.** They are made and compared in the Playwright container, on every
+  machine and in CI. There are only 3, for things that a functional test cannot see.
+- **Chromium runs everything, Firefox and WebKit run `@smoke`.** Most risks here are on the server and do not
+  depend on the browser.
 - **The tests refuse to run against anything but the local stand.** They create and delete data.
 - **A flaky test fails the run.** It is listed separately in the job summary and does not count as a pass.
 
@@ -209,24 +225,25 @@ Risks, priorities and what is left out on purpose: [test strategy](docs/test-str
 
 ## Commands
 
-| Command                              | Purpose                                            |
-| ------------------------------------ | -------------------------------------------------- |
-| `npm run e2e`                        | Start the stand, install Chromium, run all tests   |
-| `npm test`                           | All tests against the running stand                |
-| `npm run test:smoke`                 | Tests tagged `@smoke`                              |
-| `npm run test:unit`                  | Tests of the framework itself                      |
-| `npm run typecheck` / `npm run lint` | Static checks                                      |
-| `npm run gen:api`                    | Regenerate API types from the running Gitea        |
-| `npm run docs:update`                | Regenerate the tables of this page                 |
-| `npm run stand:up` / `stand:down`    | Start the stand / remove it together with its data |
+| Command                              | Purpose                                                           |
+| ------------------------------------ | ----------------------------------------------------------------- |
+| `npm run e2e`                        | Start the stand, install browsers, run all tests except snapshots |
+| `npm test`                           | All tests against the running stand                               |
+| `npm run test:smoke`                 | Tests tagged `@smoke`                                             |
+| `npm run test:visual`                | Compare snapshots in the Playwright container (3.6 GB image)      |
+| `npm run test:unit`                  | Tests of the framework itself                                     |
+| `npm run typecheck` / `npm run lint` | Static checks                                                     |
+| `npm run gen:api`                    | Regenerate API types from the running Gitea                       |
+| `npm run docs:update`                | Regenerate the tables of this page                                |
+| `npm run stand:up` / `stand:down`    | Start the stand / remove it together with its data                |
 
 ## Limits and roadmap
 
 - One Gitea version, one database. SSH, LDAP, OAuth, packages, Actions and LFS are out of scope.
 - The contract check cannot notice a missing field where the document declares no required fields: 221 of 270
   schemas.
-- Next: UI journeys with accessibility and visual checks, races, migration, webhooks, file uploads, and a k6
-  load test with measured thresholds.
+- Axe finds only a part of accessibility problems. Keyboard use and screen readers are not tested.
+- Next: migration, webhooks, file uploads, and a k6 load test with measured thresholds.
 
 ---
 
