@@ -12,7 +12,9 @@ export class RepositoryPage {
     this.#page = page;
     this.#main = page.getByRole('main');
     this.readmeTitle = this.#main.getByRole('heading', { level: 1 });
-    this.settingsLink = this.#main.getByRole('link', { name: 'Settings' });
+    // Gitea sometimes shows "Set tings", see docs/findings.md F-14. With the exact name, a test that the link is
+    // absent would pass while the link is on the page.
+    this.settingsLink = this.#main.getByRole('link', { name: /^S ?e ?t ?t ?i ?n ?g ?s$/ });
   }
 
   async goto({ owner, repo }: RepositoryRef): Promise<void> {

@@ -26,6 +26,7 @@ Not reported upstream yet. A suspected vulnerability would not appear here, see 
 | [F-11](#f-11) | A file name of more than 255 characters gives `500`                         | Low      | `tests/api/files/attachments.spec.ts`             |
 | [F-12](#f-12) | A file path outside the repository gives `500`                              | Low      | `tests/api/files/repository-files.spec.ts`        |
 | [F-13](#f-13) | A migrated approval loses its commit and no longer looks outdated           | Medium   | `tests/api/migration/migration.spec.ts`           |
+| [F-14](#f-14) | A menu item is torn in two when the page arrives in parts                   | Low      | `tests/ui/journeys/repositories.spec.ts`          |
 
 ## F-01
 
@@ -217,6 +218,22 @@ message.**
   was approved.
 - Cause: the commit is downloaded, but `CreateReviews` in `services/migrations/gitea_uploader.go` does not write
   it to the new review. The `stale` mark is not downloaded at all.
+
+## F-14
+
+**A menu item is torn in two when the page arrives in parts.**
+
+1. Open a repository as its owner, on a connection where the page arrives in two parts.
+2. The border between the parts is inside the word "Settings" of the menu.
+
+- Expected: the menu shows `Settings`.
+- Actual: the menu shows `Set tings`, on the screen and as the accessible name of the link. It stays so until the page
+  is loaded again.
+- Impact: the text looks broken, and a screen reader or a script does not find the item by its name. The link works.
+- Cause: `init()` in `web_src/js/webcomponents/overflow-menu.ts` wraps the text of each item as soon as the list of
+  items is in the document. The browser may still be reading the list. Text that comes later stays outside the wrapper.
+- How it was found: a test of access rights failed once in many full runs. Its screenshot showed the torn word. The
+  test for this defect gives the parser the same page in two parts, so it does not depend on luck.
 
 ## Observations
 

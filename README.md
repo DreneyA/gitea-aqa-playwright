@@ -38,12 +38,12 @@ Counted by `playwright test --list`, not by hand. CI fails if the numbers are ou
 | `tests/api/webhooks`     | Signature, payload, filters, a failing or slow receiver, blocked addresses, redirects               |      13 |
 | `tests/api/files`        | Size, type, renamed files, hostile names and archives, how files are served                         |      25 |
 | `tests/api/concurrency`  | Parallel merge, create, close and delete: one effect, a clear answer                                |       6 |
-| `tests/ui/journeys`      | Sign-up, sign-in, sessions, repositories, issues, review and merge, organizations, webhooks, search |      33 |
+| `tests/ui/journeys`      | Sign-up, sign-in, sessions, repositories, issues, review and merge, organizations, webhooks, search |      34 |
 | `tests/ui/files`         | An uploaded SVG with a script, markup in a file name                                                |       2 |
 | `tests/ui/concurrency`   | Double clicks and a merge from an outdated window                                                   |       4 |
 | `tests/ui/accessibility` | WCAG 2.1 AA with axe on 12 pages against a baseline of known violations                             |      12 |
 | `tests/visual`           | Snapshots of the sign-in form, rendered Markdown and code                                           |       3 |
-| **Total**                |                                                                                                     | **249** |
+| **Total**                |                                                                                                     | **250** |
 
 A matrix test checks one action for all 6 roles: 48 tests cover 288 role and action pairs.
 
@@ -66,6 +66,7 @@ A matrix test checks one action for all 6 roles: 48 tests cover 288 role and act
 | [F-11](docs/findings.md#f-11) | A file name of more than 255 characters gives `500`                         | Low      |
 | [F-12](docs/findings.md#f-12) | A file path outside the repository gives `500`                              | Low      |
 | [F-13](docs/findings.md#f-13) | A migrated approval loses its commit and no longer looks outdated           | Medium   |
+| [F-14](docs/findings.md#f-14) | A menu item is torn in two when the page arrives in parts                   | Low      |
 
 All except F-05 and F-06 have tests marked with `test.fail`: the assertion states the correct behaviour, and
 the test reports when Gitea fixes it. They are not reported upstream yet. Differences between the API and its
