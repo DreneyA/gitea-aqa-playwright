@@ -5,3 +5,4 @@ playwright-report*/
 blob-report/
 test-results*/
 *.log
+.claude/settings.local.json
