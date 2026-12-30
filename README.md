@@ -1,5 +1,7 @@
 # gitea-aqa-playwright
 
+[![Full run](https://github.com/DreneyA/gitea-aqa-playwright/actions/workflows/full.yml/badge.svg?branch=main)](https://github.com/DreneyA/gitea-aqa-playwright/actions/workflows/full.yml)
+
 Test automation for a self-hosted [Gitea](https://about.gitea.com) 29.0.0 with Playwright and TypeScript. It
 checks what hurts most in a Git server: who can do what, whether private data stays private, whether the API
 keeps its contract, and whether the database agrees with the API.
