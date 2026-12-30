@@ -7,11 +7,12 @@
     "node": ">=24.0.0 <27"
   },
   "scripts": {
-    "e2e": "npm run stand:up && playwright install chromium && playwright test",
+    "e2e": "npm run stand:up && playwright install chromium firefox webkit && playwright test",
     "stand:up": "node scripts/init-env.mjs && docker compose up -d --wait && node scripts/seed.ts",
     "stand:down": "docker compose down -v",
     "test": "playwright test",
     "test:smoke": "playwright test --grep @smoke",
+    "test:visual": "docker compose run --rm playwright npx playwright test --project=visual",
     "test:unit": "node --test \"src/**/*.test.ts\"",
     "typecheck": "tsc",
     "lint": "eslint . --max-warnings=0 && prettier --check .",

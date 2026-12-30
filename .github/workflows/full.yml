@@ -44,6 +44,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           stand: 'true'
+          browsers: 'true'
       - name: Generated API types match the running Gitea
         if: matrix.shard == 1
         run: npm run gen:api && git diff --exit-code -- src/api/schema.gen.d.ts
@@ -54,6 +55,29 @@ jobs:
           name: blob-report-${{ matrix.shard }}
           path: blob-report/
           retention-days: 1
+
+  visual:
+    name: Visual snapshots
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The browsers come with the container.
+      - uses: ./.github/actions/setup
+        with:
+          stand: 'true'
+      - run: npm run test:visual
+      - name: Job summary
+        if: ${{ !cancelled() }}
+        run: node scripts/ci-summary.mjs test-results/report.json >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ failure() }}
+        with:
+          name: visual-report
+          path: playwright-report/
+          retention-days: 14
 
   report:
     name: Report

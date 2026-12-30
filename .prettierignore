@@ -2,5 +2,6 @@ src/api/schema.gen.d.ts
 package-lock.json
 playwright-report/
 test-results/
+test-results-visual/
 blob-report/
 .auth/

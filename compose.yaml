@@ -65,6 +65,23 @@ services:
       timeout: 5s
       retries: 40
 
+  # Not a part of the stand: started only by "npm run test:visual" and by hand.
+  playwright:
+    image: mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199
+    profiles: [visual]
+    init: true
+    ipc: host
+    # Shares the network of Gitea, so http://localhost:3300 is the same address as on the host.
+    network_mode: service:gitea
+    environment:
+      CI: ${CI:-}
+      VISUAL_TESTS: '1'
+      QA_DB_HOST: postgres
+      QA_DB_PORT: '5432'
+    working_dir: /work
+    volumes:
+      - .:/work
+
 volumes:
   postgres-data:
   gitea-data:

@@ -9,6 +9,7 @@ export default defineConfig(
       'node_modules/',
       'playwright-report/',
       'test-results/',
+      'test-results-visual/',
       'blob-report/',
       '.auth/',
       'src/api/schema.gen.d.ts',
@@ -81,7 +82,7 @@ export default defineConfig(
     },
   },
   {
-    files: ['tests/{api,ui}/**/*.ts'],
+    files: ['tests/{api,ui,visual}/**/*.ts'],
     rules: {
       'no-restricted-imports': [
         'error',

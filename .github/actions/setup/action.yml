@@ -2,7 +2,10 @@ name: Set up
 description: Install dependencies and, for test jobs, start the seeded Gitea stand
 inputs:
   stand:
-    description: Start the stand and install Chromium
+    description: Start the stand
+    default: 'false'
+  browsers:
+    description: Install the browsers
     default: 'false'
 runs:
   using: composite
@@ -15,16 +18,16 @@ runs:
     - run: npm ci
       shell: bash
     - id: playwright
-      if: inputs.stand == 'true'
+      if: inputs.browsers == 'true'
       run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
       shell: bash
-    - if: inputs.stand == 'true'
+    - if: inputs.browsers == 'true'
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.cache/ms-playwright
         key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
-    - if: inputs.stand == 'true'
-      run: npx playwright install --with-deps chromium
+    - if: inputs.browsers == 'true'
+      run: npx playwright install --with-deps chromium firefox webkit
       shell: bash
     - if: inputs.stand == 'true'
       run: npm run stand:up
