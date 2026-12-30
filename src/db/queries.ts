@@ -78,6 +78,23 @@ export async function closeEvents(db: Database, issueId: number): Promise<number
   return rows.length;
 }
 
+interface HookDelivery {
+  succeeded: boolean;
+  status: number;
+  error: string | null;
+}
+
+/** Finished deliveries of a webhook, oldest first. The API does not show them. */
+export async function hookDeliveries(db: Database, hookId: number): Promise<HookDelivery[]> {
+  // Gitea marks a task as delivered before it sends the request. The response is stored after it.
+  return db.rows<HookDelivery>(
+    `SELECT is_succeed AS succeeded, (response_content::json ->> 'status')::int AS status,
+            response_content::json ->> 'error_type' AS error
+     FROM hook_task WHERE hook_id = $1 AND response_content <> '' ORDER BY id`,
+    [hookId],
+  );
+}
+
 /** The merged state is spread over two tables: the pull request and the issue it extends. */
 export async function mergedPullRequest(db: Database, repoId: number): Promise<object | undefined> {
   const [row] = await db.rows(

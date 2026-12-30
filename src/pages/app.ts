@@ -17,6 +17,7 @@ import { RepositorySettingsPage } from './repository-settings-page.ts';
 import { SignInPage } from './sign-in-page.ts';
 import { SignUpPage } from './sign-up-page.ts';
 import { TeamPage } from './team-page.ts';
+import { WebhookPage } from './webhook-page.ts';
 
 /** All pages in one browser window. A test with several people opens one App for each. */
 export class App {
@@ -41,6 +42,7 @@ export class App {
   readonly newOrganization: NewOrganizationPage;
   readonly newTeam: NewTeamPage;
   readonly team: TeamPage;
+  readonly webhook: WebhookPage;
 
   constructor(page: Page) {
     this.page = page;
@@ -63,5 +65,6 @@ export class App {
     this.newOrganization = new NewOrganizationPage(page);
     this.newTeam = new NewTeamPage(page);
     this.team = new TeamPage(page);
+    this.webhook = new WebhookPage(page);
   }
 }
