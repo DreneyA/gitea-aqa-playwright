@@ -11,13 +11,14 @@ still fails the test.
 Not reported upstream yet. A suspected vulnerability would not appear here, see the
 [test strategy](test-strategy.md#5-observations-to-confirm).
 
-| Id            | Defect                                                        | Severity | Test                                      |
-| ------------- | ------------------------------------------------------------- | -------- | ----------------------------------------- |
-| [F-01](#f-01) | Deleting an organization that has repositories returns `500`  | Medium   | `tests/api/integrity/deletion.spec.ts`    |
-| [F-02](#f-02) | Deleting an issue leaves wrong counters on its labels         | Medium   | `tests/api/integrity/counters.spec.ts`    |
-| [F-03](#f-03) | Deleting an organization leaves rows in three tables          | Low      | `tests/api/integrity/deletion.spec.ts`    |
-| [F-04](#f-04) | Deleting a fork together with its source ends in a deadlock   | Medium   | Not automated yet, planned with the races |
-| [F-05](#f-05) | The activity feed crashes while a repository is being deleted | Low      | Not automated, needs exact timing         |
+| Id            | Defect                                                                      | Severity | Test                                      |
+| ------------- | --------------------------------------------------------------------------- | -------- | ----------------------------------------- |
+| [F-01](#f-01) | Deleting an organization that has repositories returns `500`                | Medium   | `tests/api/integrity/deletion.spec.ts`    |
+| [F-02](#f-02) | Deleting an issue leaves wrong counters on its labels                       | Medium   | `tests/api/integrity/counters.spec.ts`    |
+| [F-03](#f-03) | Deleting an organization leaves rows in three tables                        | Low      | `tests/api/integrity/deletion.spec.ts`    |
+| [F-04](#f-04) | Deleting a fork together with its source ends in a deadlock                 | Medium   | Not automated yet, planned with the races |
+| [F-05](#f-05) | The activity feed crashes while a repository is being deleted               | Low      | Not automated, needs exact timing         |
+| [F-06](#f-06) | Issues created while their repository is being deleted stay in the database | Low      | Not automated yet, planned with the races |
 
 ## F-01
 
@@ -88,6 +89,26 @@ Not reported upstream yet. A suspected vulnerability would not appear here, see 
 - Cause: `LoadRepositories` in `models/activities/action_list.go` runs after the actions are read and leaves
   `action.Repo` empty when the repository is gone. `ToActivity` in `services/convert/activity.go` uses it
   without a check.
+
+## F-06
+
+**An issue created while its repository is being deleted stays in the database without a repository.**
+
+1. Create a repository.
+2. In parallel, send `DELETE` for it and create several issues in it.
+3. Look for rows in `issue` whose `repo_id` does not exist.
+
+- Expected: the issue is refused, or deleted together with the repository.
+- Actual: 29 of 45 rounds left at least one such issue, although the client got `201`. Some of the other
+  requests got `500`.
+- Impact: rows that nobody can open or delete through the product.
+  `gitea doctor check --run check-db-consistency --fix` removes them.
+- Rare consequence: for 1 of 67 such issues the `issue_indexer` queue kept failing with
+  `repository does not exist` and retried about once a second. It did so 789 times in 12 minutes, until the
+  stand was removed. A targeted attempt to repeat this part did not succeed. Search stayed fast meanwhile.
+- Cause: issue creation does not check inside its transaction that the repository still exists, and there is
+  no foreign key to refuse the row. The indexer returns an issue that it cannot load to the queue without a
+  limit of attempts (`modules/indexer/issues/indexer.go`).
 
 ## Observations
 

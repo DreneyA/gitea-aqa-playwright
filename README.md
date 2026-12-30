@@ -41,13 +41,14 @@ A matrix test checks one action for all 6 roles: 48 tests cover 288 role and act
 
 ## Defects found in Gitea
 
-| Id                            | Defect                                                        | Severity |
-| ----------------------------- | ------------------------------------------------------------- | -------- |
-| [F-01](docs/findings.md#f-01) | Deleting an organization that has repositories returns `500`  | Medium   |
-| [F-02](docs/findings.md#f-02) | Deleting an issue leaves wrong counters on its labels         | Medium   |
-| [F-03](docs/findings.md#f-03) | Deleting an organization leaves rows in three tables          | Low      |
-| [F-04](docs/findings.md#f-04) | Deleting a fork together with its source ends in a deadlock   | Medium   |
-| [F-05](docs/findings.md#f-05) | The activity feed crashes while a repository is being deleted | Low      |
+| Id                            | Defect                                                                      | Severity |
+| ----------------------------- | --------------------------------------------------------------------------- | -------- |
+| [F-01](docs/findings.md#f-01) | Deleting an organization that has repositories returns `500`                | Medium   |
+| [F-02](docs/findings.md#f-02) | Deleting an issue leaves wrong counters on its labels                       | Medium   |
+| [F-03](docs/findings.md#f-03) | Deleting an organization leaves rows in three tables                        | Low      |
+| [F-04](docs/findings.md#f-04) | Deleting a fork together with its source ends in a deadlock                 | Medium   |
+| [F-05](docs/findings.md#f-05) | The activity feed crashes while a repository is being deleted               | Low      |
+| [F-06](docs/findings.md#f-06) | Issues created while their repository is being deleted stay in the database | Low      |
 
 F-01 to F-03 have tests marked with `test.fail`: the assertion states the correct behaviour, and the test
 reports when Gitea fixes it. They are not reported upstream yet. Differences between the API and its

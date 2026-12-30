@@ -14,8 +14,12 @@ explains every difference that the tests accept.
 - Each test lists the exact differences of its endpoint. A new one fails the test, and so does one that Gitea
   has fixed, which keeps this list honest.
 
-**Limit:** only 49 of 270 schemas declare `required`. A field that disappears from a response is not detected
-for the other 221.
+**Limits**
+
+- Only 49 of 270 schemas declare `required`. A field that disappears from a response is not detected for the
+  other 221.
+- A difference is named by its field, not by the full path, to keep the lists readable. If an endpoint already
+  has `null: milestone`, the same difference in another object of that response is not reported separately.
 
 ## Accepted differences
 

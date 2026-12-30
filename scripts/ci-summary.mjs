@@ -25,7 +25,9 @@ const named = (status) => all.filter((test) => test.status === status).map(({ na
 const section = (title, names) =>
   names.length > 0 ? `\n### ${title}\n\n${names.map((name) => `- ${name}`).join('\n')}\n` : '';
 
-const knownDefects = all.filter((test) => test.expectedStatus === 'failed').map(({ name }) => name);
+const knownDefects = all
+  .filter((test) => test.expectedStatus === 'failed' && test.status === 'expected')
+  .map(({ name }) => name);
 const { expected, unexpected, flaky, skipped, duration } = report.stats;
 const errors = report.errors.length;
 const messages = report.errors.map(
