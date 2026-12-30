@@ -80,10 +80,15 @@ export async function tablesReferencing(
   id: number,
 ): Promise<string[]> {
   const candidates = await db.rows<{ table: string; column: string }>(
-    `SELECT table_name AS "table", column_name AS "column" FROM information_schema.columns
-     WHERE table_schema = 'public' AND column_name = ANY($1)`,
+    `SELECT c.table_name AS "table", c.column_name AS "column"
+     FROM information_schema.columns c JOIN information_schema.tables t USING (table_schema, table_name)
+     WHERE table_schema = 'public' AND t.table_type = 'BASE TABLE'
+       AND c.data_type IN ('smallint', 'integer', 'bigint') AND c.column_name = ANY($1)`,
     [columns],
   );
+  // Without this a misspelled or renamed column would find no rows and look like a clean database.
+  const unknown = columns.filter((name) => !candidates.some(({ column }) => column === name));
+  if (unknown.length > 0) throw new Error(`No table has the column ${unknown.join(', ')}`);
   const union = candidates
     .map(
       ({ table, column }) =>

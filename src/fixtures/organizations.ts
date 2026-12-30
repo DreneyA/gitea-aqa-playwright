@@ -62,13 +62,16 @@ export class OrganizationFactory {
 
   /** Gitea refuses to delete an organization that still owns repositories. */
   async #deleteRepositories(org: string): Promise<void> {
-    const { status, body } = await this.#owner.send('get', '/orgs/{org}/repos', { path: { org } });
-    if (status === 404 || !Array.isArray(body)) return;
-    for (const { name } of body) {
-      if (!name) continue;
-      await this.#owner.call('delete', '/repos/{owner}/{repo}', {
-        path: { owner: org, repo: name },
-      });
+    const { status } = await this.#owner.send('get', '/orgs/{org}', { path: { org } });
+    if (status === 404) return;
+    const firstPage = () => this.#owner.call('get', '/orgs/{org}/repos', { path: { org } });
+    // Deleting shifts the pages, so the first page is read again until it is empty.
+    for (let repos = await firstPage(); repos.length > 0; repos = await firstPage()) {
+      for (const { name = '' } of repos) {
+        await this.#owner.call('delete', '/repos/{owner}/{repo}', {
+          path: { owner: org, repo: name },
+        });
+      }
     }
   }
 }

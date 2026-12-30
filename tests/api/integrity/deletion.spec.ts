@@ -179,8 +179,10 @@ test('an organization that still has repositories is refused with a client error
   const org = await organizations.create();
   await repositories.create({ org });
 
-  const { status } = await api.owner.send('delete', '/orgs/{org}', { path: { org } });
+  const { status, body } = await api.owner.send('delete', '/orgs/{org}', { path: { org } });
 
   test.fail(true, 'docs/findings.md F-01: Gitea answers 500 with an empty message');
-  expect(status).toBe(422);
+  // Any 4xx with a reason is a fix, the documentation does not name one.
+  expect(String(status)).toMatch(/^4\d\d$/);
+  expect(body).toHaveProperty('message', expect.stringMatching(/\S/));
 });

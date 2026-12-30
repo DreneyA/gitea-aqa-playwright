@@ -1,4 +1,5 @@
 import type { APIRequestContext, APIResponse } from '@playwright/test';
+import { assertLocalTarget } from '../config/local-target.ts';
 import type {
   ApiErrorBody,
   Method,
@@ -86,19 +87,11 @@ export class GiteaClient {
     options: RequestOptions<M, P>,
   ): Promise<ApiResult<SuccessBody<M, P>>> {
     const raw = options as RawOptions;
-    const response = await this.#fetch(buildUrl(path, raw), {
+    const { status, body } = await this.#request(buildUrl(path, raw), {
       method: method.toUpperCase(),
       ...(raw.body === undefined ? {} : { data: raw.body }),
     });
-    const status = response.status();
-    const text = await response.text();
-    const body = parseBody(text) as SuccessBody<M, P> | ApiErrorBody;
-    if (!this.#returnScopeErrors && status === 403 && text.includes(SCOPE_ERROR)) {
-      throw new Error(
-        `The token lacks a scope for ${method.toUpperCase()} ${path}: ${JSON.stringify(body)}`,
-      );
-    }
-    return { status, body };
+    return { status, body: body as SuccessBody<M, P> | ApiErrorBody };
   }
 
   /** Sends a request that must succeed. For preparing data: a failure names the broken step. */
@@ -116,15 +109,18 @@ export class GiteaClient {
     return body as SuccessBody<M, P>;
   }
 
-  /** Attaches a file to an issue. The typed methods cover JSON bodies only. */
+  /** Attaches a file to an issue and must succeed. The typed methods cover JSON bodies only. */
   async attach(
     issue: RepositoryRef & { index: number },
     file: UploadedFile,
-  ): Promise<ApiResult<Schemas['Attachment']>> {
+  ): Promise<Schemas['Attachment']> {
     const url = buildUrl('/repos/{owner}/{repo}/issues/{index}/assets', { path: { ...issue } });
-    const response = await this.#fetch(url, { method: 'POST', multipart: { attachment: file } });
-    const body = parseBody(await response.text()) as Schemas['Attachment'] | ApiErrorBody;
-    return { status: response.status(), body };
+    const { status, body } = await this.#request(url, {
+      method: 'POST',
+      multipart: { attachment: file },
+    });
+    if (status !== 201) throw new Error(`POST ${url} returned ${status}: ${JSON.stringify(body)}`);
+    return body as Schemas['Attachment'];
   }
 
   /** Reads a page or a file outside the API, for example an attachment. Returns the status only. */
@@ -136,9 +132,22 @@ export class GiteaClient {
     await this.#context.dispose();
   }
 
+  async #request(url: string, options: FetchOptions): Promise<{ status: number; body: unknown }> {
+    const response = await this.#fetch(url, options);
+    const status = response.status();
+    const text = await response.text();
+    if (!this.#returnScopeErrors && status === 403 && text.includes(SCOPE_ERROR)) {
+      throw new Error(`The token lacks a scope for ${options.method} ${url}: ${text}`);
+    }
+    return { status, body: parseBody(text) };
+  }
+
   async #fetch(url: string, options: FetchOptions): Promise<APIResponse> {
+    // An absolute URL from a response would take the token to any host. The base matters only for
+    // relative URLs, which Playwright resolves against the checked BASE_URL.
+    assertLocalTarget(new URL(url, 'http://localhost').href);
     try {
-      // The base URL guard checks the first host only, so a redirect must not be followed.
+      // For the same reason a redirect is not followed.
       return await this.#context.fetch(url, { ...options, maxRedirects: 0 });
     } catch (error) {
       // Playwright appends a call log with the Authorization header. It must not reach a report.

@@ -1,4 +1,3 @@
-import { openClient } from '../../../src/api/session.ts';
 import { expect, test } from '../../../src/fixtures/index.ts';
 
 test('a hidden email address is shown to nobody else', async ({ api, connect, users }) => {
@@ -68,8 +67,8 @@ test('tokens are listed without their value, and only for their owner', async ({
   const attacker = await users.create();
   await connect(user, ['read:user']);
   // Gitea accepts only a password for this endpoint, a token would get 401 from everyone.
-  const asUser = await openClient({ kind: 'basic', ...user });
-  const asAttacker = await openClient({ kind: 'basic', ...attacker });
+  const asUser = await connect(user, 'password');
+  const asAttacker = await connect(attacker, 'password');
   const path = { username: user.username };
 
   const forUser = await asUser.call('get', '/users/{username}/tokens', { path });
@@ -104,11 +103,10 @@ test('an attachment of a private issue opens only for members', async ({ api, re
     path: ref,
     body: { title: 'Issue' },
   });
-  const { body } = await api.owner.attach(
+  const { browser_download_url: url = '' } = await api.owner.attach(
     { ...ref, index: 1 },
     { name: 'plan.txt', mimeType: 'text/plain', buffer: Buffer.from('Confidential') },
   );
-  const url = (body as { browser_download_url: string }).browser_download_url;
 
   expect(await api.reader.statusOf(url)).toBe(200);
   expect(await api.outsider.statusOf(url)).toBe(404);

@@ -3,7 +3,7 @@ import { openClient } from '../../src/api/session.ts';
 import { revokeLeftoverTokens } from '../../src/api/tokens.ts';
 import { runPrefix } from '../../src/builders/names.ts';
 import { accounts, type AccountRole } from '../../src/config/roles.ts';
-import { runCleanup } from '../../src/fixtures/cleanup.ts';
+import { runCleanup, runCleanupInOrder } from '../../src/fixtures/cleanup.ts';
 
 interface Leftover {
   readonly name: string;
@@ -62,10 +62,13 @@ async function deleteAll(
 ): Promise<void> {
   let leftovers = await find(admin);
   while (leftovers.length > 0) {
-    for (const { name, remove } of leftovers) {
-      await remove();
-      console.warn(`Sweep: deleted leftover ${name}`);
-    }
+    // One failure does not stop the rest, and it ends the loop.
+    await runCleanupInOrder(
+      leftovers.map(({ name, remove }) => async () => {
+        await remove();
+        console.warn(`Sweep: deleted leftover ${name}`);
+      }),
+    );
     leftovers = await find(admin);
   }
 }
@@ -74,9 +77,11 @@ async function sweepData(): Promise<void> {
   const admin = await openClient({ kind: 'basic', ...accounts.admin });
   try {
     // An organization cannot be deleted before its repositories.
-    await deleteAll(admin, findRepositories);
-    await deleteAll(admin, findOrganizations);
-    await deleteAll(admin, findUsers);
+    await runCleanupInOrder([
+      () => deleteAll(admin, findRepositories),
+      () => deleteAll(admin, findOrganizations),
+      () => deleteAll(admin, findUsers),
+    ]);
   } finally {
     await admin.dispose();
   }

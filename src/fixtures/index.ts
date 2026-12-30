@@ -16,10 +16,13 @@ import { OrganizationFactory } from './organizations.ts';
 import { RepositoryFactory } from './repositories.ts';
 import { UserFactory } from './users.ts';
 
-/** Opens a client with a token that has exactly the given scopes. */
+/**
+ * Opens a client with a token that has exactly the given scopes, or with the password for the few
+ * endpoints that refuse tokens. The client is closed when the test ends.
+ */
 type Connect = (
   account: { username: string; password: string },
-  scopes: readonly TokenScope[],
+  access: readonly TokenScope[] | 'password',
   options?: ClientOptions,
 ) => Promise<GiteaClient>;
 
@@ -113,9 +116,14 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
   // Depends on users, so clients are closed before their account is deleted.
   connect: async ({ users: _ }, use) => {
     const cleanup: CleanupStep[] = [];
-    await use(async (account, scopes, options) => {
+    await use(async (account, access, options) => {
+      if (access === 'password') {
+        const client = await openClient({ kind: 'basic', ...account }, options);
+        cleanup.push(() => client.dispose());
+        return client;
+      }
       const name = uniqueName('token');
-      const token = await issueToken(account, name, scopes);
+      const token = await issueToken(account, name, access);
       // The token of a throwaway user goes away with the user, whom the test may have deleted.
       if (isStandingAccount(account)) cleanup.push(() => revokeToken(account, name));
       const client = await openClient({ kind: 'token', token }, options);

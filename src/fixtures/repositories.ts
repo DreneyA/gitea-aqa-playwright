@@ -2,7 +2,7 @@ import type { GiteaClient } from '../api/client.ts';
 import type { RepositoryRef } from '../api/types.ts';
 import { uniqueName } from '../builders/names.ts';
 import { accounts, type AccountRole, type Role } from '../config/roles.ts';
-import { runCleanup } from './cleanup.ts';
+import { runCleanupInOrder } from './cleanup.ts';
 
 type Permission = 'read' | 'write' | 'admin';
 
@@ -53,11 +53,7 @@ export class RepositoryFactory {
   async cleanup(): Promise<void> {
     // One at a time: deleting a fork together with its source ends in a database deadlock,
     // see docs/findings.md F-04.
-    await runCleanup([
-      async () => {
-        for (const ref of this.#created) await this.#delete(ref);
-      },
-    ]);
+    await runCleanupInOrder(this.#created.map((ref) => () => this.#delete(ref)));
   }
 
   async #delete({ owner, repo }: RepositoryRef): Promise<void> {
@@ -70,10 +66,8 @@ export class RepositoryFactory {
     // 301: the test transferred it. The name is unique, so a search finds the new owner.
     if (status !== 301) throw new Error(`${owner}/${repo}: ${status}`);
     const moved = await admin.call('get', '/repos/search', { query: { q: repo } });
-    for (const { owner: newOwner } of moved.data ?? []) {
-      await admin.call('delete', '/repos/{owner}/{repo}', {
-        path: { owner: newOwner?.login ?? '', repo },
-      });
-    }
+    const newOwner = moved.data?.find(({ name }) => name === repo)?.owner?.login;
+    if (!newOwner) throw new Error(`${owner}/${repo} was transferred, its new owner is not found`);
+    await admin.call('delete', '/repos/{owner}/{repo}', { path: { owner: newOwner, repo } });
   }
 }
