@@ -73,7 +73,8 @@ Not reported upstream yet. A suspected vulnerability would not appear here, see 
 2. Send `DELETE` for both in parallel.
 
 - Expected: both are deleted, or one gets a status that invites a retry.
-- Actual: 12 of 12 attempts gave one `204` and one `500`. The log has
+- Actual: 174 of 174 measured attempts gave one `204` and one `500`. In one busy test run both were deleted,
+  so the test repeats the race three times. The log has
   `reset 'fork_id' and 'is_fork': pq: deadlock detected (40P01)`.
 - Impact: a cleanup script or two users hit a server error. The transaction is rolled back and a repeated
   request succeeds.
@@ -122,7 +123,7 @@ Not reported upstream yet. A suspected vulnerability would not appear here, see 
 2. Send two `POST /repos/{owner}/{repo}/pulls/{index}/merge` in parallel.
 
 - Expected: `405 The PR is already merged`, the answer to a merge that is sent a moment later.
-- Actual: `200` and `500` in 24 of 24 attempts. The log has `PullRequest[n] already merged`.
+- Actual: `200` and `500` in 24 of 24 attempts, also with three requests on a busy server (30 of 30). The log has `PullRequest[n] already merged`.
 - Data stays correct: one merge commit, one state in the database, right counters. A separate test checks it.
 - Impact: a merge bot takes a merged pull request for a server error, and monitoring counts one.
 - Cause: `MarkAsMerged` in `services/pull/merge.go` returns a plain `fmt.Errorf` instead of `ErrHasMerged`.
@@ -134,8 +135,8 @@ Not reported upstream yet. A suspected vulnerability would not appear here, see 
 message.**
 
 - Expected: `409`, the answer when the name was taken earlier.
-- Actual: with three parallel requests, 20 of 24 attempts had at least one `500`. The rest had only `409`,
-  because the server had finished the first request in time. The test repeats the race five times.
+- Actual: `500` in 40 of 40 attempts on an idle server and in 30 of 40 on a busy one. In the other 10 the
+  first request was finished in time, and the second got `409`. The test therefore repeats the race ten times.
 - Data stays correct: one repository is created.
 - Impact: a script that creates repositories cannot tell a taken name from an outage.
 - Cause: `services/repository/create.go` looks for the name first and inserts the row later. In between the

@@ -7,6 +7,10 @@ import type { RepositoryRef } from '../../../src/api/types.ts';
 
 const repo = '/repos/{owner}/{repo}';
 
+// On a busy server a race sometimes does not happen: one request is finished before the other starts. A
+// test marked with test.fail would then pass and be reported, so these tests repeat the race.
+const ROUNDS = 3;
+
 const together = <T>(count: number, send: (n: number) => Promise<T>): Promise<T[]> =>
   Promise.all(Array.from({ length: count }, (_, n) => send(n)));
 
@@ -46,33 +50,37 @@ test('parallel merges of one pull request merge it once', async ({ api, db, repo
 
 test('a merge that comes second is refused with a reason', async ({ api, repositories }) => {
   const path = await repositories.create();
-  const index = await openPullRequest(api.owner, path);
+  const results: number[][] = [];
+  for (let n = 0; n < ROUNDS; n++) {
+    const names = { branch: `proposal-${n}`, filepath: `proposal-${n}.txt` };
+    const index = await openPullRequest(api.owner, path, names);
+    results.push(statuses(await mergeTogether(api.owner, path, index)));
 
-  const results = await mergeTogether(api.owner, path, index);
+    // A merge sent after the first one has finished gets this answer.
+    const late = await api.owner.send('post', `${repo}/pulls/{index}/merge`, {
+      path: { ...path, index },
+      body: { do: 'merge' },
+    });
+    expect(late).toMatchObject({ status: 405, body: { message: 'The PR is already merged' } });
+  }
 
-  // A merge sent after the first one has finished gets this answer.
-  const late = await api.owner.send('post', `${repo}/pulls/{index}/merge`, {
-    path: { ...path, index },
-    body: { do: 'merge' },
-  });
-  expect(late).toMatchObject({ status: 405, body: { message: 'The PR is already merged' } });
   test.fail(true, 'docs/findings.md F-07: Gitea answers 500 with an empty message');
-  expect(statuses(results)).toEqual([200, 405, 405]);
+  expect(results).toEqual(results.map(() => [200, 405, 405]));
 });
 
 test('a repository name taken at the same moment is a conflict', async ({ api, repositories }) => {
-  const rounds: number[][] = [];
-  // The server may also finish one request before it checks the other. One round is not a proof.
-  for (let round = 0; round < 5; round++) {
+  const results: number[][] = [];
+  // This one is missed most often, in one of four attempts under load.
+  for (let n = 0; n < 10; n++) {
     const { repo: name } = repositories.reserve();
-    rounds.push(
+    results.push(
       statuses(await together(2, () => api.owner.send('post', '/user/repos', { body: { name } }))),
     );
   }
 
-  expect(rounds.map(([created]) => created)).toEqual(rounds.map(() => 201));
+  expect(results.map(([created]) => created)).toEqual(results.map(() => 201));
   test.fail(true, 'docs/findings.md F-08: Gitea answers 500 with an empty message');
-  expect(rounds).toEqual(rounds.map(() => [201, 409]));
+  expect(results).toEqual(results.map(() => [201, 409]));
 });
 
 test('issues created in parallel get numbers without gaps', async ({ api, db, repositories }) => {
@@ -100,7 +108,16 @@ test('an issue closed by parallel requests is counted once', async ({ api, db, r
     }),
   );
 
-  expect(statuses(results)[0]).toBe(201);
+  // Closing a closed issue is fine. Losing the race in the middle of it is a conflict.
+  const answers = results.map(({ status, body }) => [
+    status,
+    (body as { message?: string }).message,
+  ]);
+  expect(answers).toContainEqual([201, undefined]);
+  expect([
+    [201, undefined],
+    [400, 'the issue is already changed'],
+  ]).toEqual(expect.arrayContaining(answers));
   const { id = 0 } = await api.owner.call('get', repo, { path });
   const { stored } = await repositoryCounters(db, id);
   expect(stored).toMatchObject({ issues: 1, closedIssues: 1 });
@@ -108,17 +125,21 @@ test('an issue closed by parallel requests is counted once', async ({ api, db, r
 });
 
 test('a fork and its source can be deleted at the same time', async ({ api, repositories }) => {
-  const source = await repositories.create({ private: false });
-  const fork = { ...source, owner: accounts.writer.username };
-  repositories.track(fork);
-  await api.writer.call('post', `${repo}/forks`, { path: source, body: {} });
+  const results: number[][] = [];
+  for (let n = 0; n < ROUNDS; n++) {
+    const source = await repositories.create({ private: false });
+    const fork = { ...source, owner: accounts.writer.username };
+    repositories.track(fork);
+    await api.writer.call('post', `${repo}/forks`, { path: source, body: {} });
 
-  const results = await Promise.all([
-    api.owner.send('delete', repo, { path: source }),
-    api.writer.send('delete', repo, { path: fork }),
-  ]);
+    const deletions = await Promise.all([
+      api.owner.send('delete', repo, { path: source }),
+      api.writer.send('delete', repo, { path: fork }),
+    ]);
+    results.push(statuses(deletions));
+  }
 
-  expect(statuses(results)[0]).toBe(204);
+  expect(results.map(([deleted]) => deleted)).toEqual(results.map(() => 204));
   test.fail(true, 'docs/findings.md F-04: one request ends in a database deadlock');
-  expect(statuses(results)).toEqual([204, 204]);
+  expect(results).toEqual(results.map(() => [204, 204]));
 });

@@ -108,7 +108,8 @@ The targets are a guide. A test that adds no new risk coverage is not written.
 
 - A race test asserts what must hold for any order of requests: one effect, correct counters, a clear answer
   for the loser. It does not assert who wins.
-- If the server can also answer correctly by luck, the test repeats the race, see F-08.
+- A race does not happen every time. Tests of known race defects repeat it, otherwise a lucky run would look
+  like a fix.
 
 ## 4. Test data and isolation
 
