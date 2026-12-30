@@ -8,7 +8,8 @@ Gitea fixes the defect, the test starts to pass, Playwright reports "Expected to
 mark has to be removed. `test.fail` is called right before that assertion, so a broken preparation step
 still fails the test.
 
-Not reported upstream yet. A suspected vulnerability would not appear here, see the
+Reported upstream so far: F-02 and F-13, both also seen in the development version `30.0.0+dev-26-gb45fa97e9d`. The
+others are not reported yet. A suspected vulnerability would not appear here, see the
 [test strategy](test-strategy.md#5-observations-to-confirm).
 
 | Id            | Defect                                                                      | Severity | Test                                              |
@@ -44,6 +45,8 @@ Not reported upstream yet. A suspected vulnerability would not appear here, see 
 ## F-02
 
 **Deleting an issue does not update the counters of its labels.**
+
+Reported as [go-gitea/gitea#41365](https://github.com/go-gitea/gitea/issues/41365).
 
 1. Create a label and three issues with it.
 2. Delete the three issues.
@@ -208,6 +211,8 @@ message.**
 
 **A migration drops the commit of a review, and an outdated approval looks current in the copy.**
 
+Reported as [go-gitea/gitea#41366](https://github.com/go-gitea/gitea/issues/41366).
+
 1. Approve a pull request, then push another commit to it. The approval is now `stale`.
 2. Migrate the repository from Gitea to Gitea with its pull requests.
 3. Compare `GET /repos/{owner}/{repo}/pulls/{index}/reviews` of both repositories.
@@ -215,7 +220,7 @@ message.**
 - Expected: the same `commit_id` and `stale: true`.
 - Actual: `commit_id` is empty and `stale` is `false`. The text, the state and the reviewer are correct.
 - Impact: the copy shows an approval for code that the reviewer has not seen, and nothing tells which version
-  was approved.
+  was approved. Branch protection does not count the migrated approval, so it does not open a way to merge.
 - Cause: the commit is downloaded, but `CreateReviews` in `services/migrations/gitea_uploader.go` does not write
   it to the new review. The `stale` mark is not downloaded at all.
 
