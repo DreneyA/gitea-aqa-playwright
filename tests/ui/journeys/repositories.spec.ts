@@ -77,6 +77,31 @@ test('a writer has no way to the settings', async ({ openAs, repositories }) => 
   expect(response?.status()).toBe(404);
 });
 
+test('a menu item keeps its name when the page arrives in two parts', async ({
+  openAs,
+  repositories,
+}) => {
+  const ref = await repositories.create();
+  const { page, repository } = await openAs('owner');
+  const response = await page.goto(`/${ref.owner}/${ref.repo}`);
+  const html = (await response?.text()) ?? '';
+  const middleOfName =
+    html.indexOf('Settings', html.indexOf(`/${ref.repo}/settings"`)) + 'Set'.length;
+
+  // The browser parses the same page again, now with a pause where a slow network could make one.
+  const write = (part: string): void => {
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- nothing else feeds the parser in parts
+    document.write(part);
+  };
+  await page.evaluate(write, html.slice(0, middleOfName));
+  await expect(page.getByRole('main').getByRole('link', { name: 'Activity' })).toBeVisible();
+  await page.evaluate(write, html.slice(middleOfName));
+
+  await expect(repository.settingsLink).toBeVisible();
+  test.fail(true, 'docs/findings.md F-14: the menu wraps the first part of the name only');
+  await expect(repository.settingsLink).toHaveAccessibleName('Settings');
+});
+
 test('search in Explore shows a private repository only to its members', async ({
   openAs,
   repositories,

@@ -9,8 +9,8 @@ keeps its contract, and whether the database agrees with the API.
 One command starts Gitea, PostgreSQL and a webhook receiver in Docker, creates the accounts and runs
 everything. Nothing is mocked.
 
-**Status:** API access control, privacy, contract, data integrity, migration, webhooks, files, races, UI journeys
-and accessibility are covered. Next: load. See the [roadmap](#limits-and-roadmap).
+**Status:** API access control, privacy, contract, data integrity, migration, webhooks, files, races, UI journeys,
+accessibility and a short load test are covered. What is missing on purpose: [limits](#limits).
 
 ## Run it
 
@@ -38,12 +38,12 @@ Counted by `playwright test --list`, not by hand. CI fails if the numbers are ou
 | `tests/api/webhooks`     | Signature, payload, filters, a failing or slow receiver, blocked addresses, redirects               |      13 |
 | `tests/api/files`        | Size, type, renamed files, hostile names and archives, how files are served                         |      25 |
 | `tests/api/concurrency`  | Parallel merge, create, close and delete: one effect, a clear answer                                |       6 |
-| `tests/ui/journeys`      | Sign-up, sign-in, sessions, repositories, issues, review and merge, organizations, webhooks, search |      33 |
+| `tests/ui/journeys`      | Sign-up, sign-in, sessions, repositories, issues, review and merge, organizations, webhooks, search |      34 |
 | `tests/ui/files`         | An uploaded SVG with a script, markup in a file name                                                |       2 |
 | `tests/ui/concurrency`   | Double clicks and a merge from an outdated window                                                   |       4 |
 | `tests/ui/accessibility` | WCAG 2.1 AA with axe on 12 pages against a baseline of known violations                             |      12 |
 | `tests/visual`           | Snapshots of the sign-in form, rendered Markdown and code                                           |       3 |
-| **Total**                |                                                                                                     | **249** |
+| **Total**                |                                                                                                     | **250** |
 
 A matrix test checks one action for all 6 roles: 48 tests cover 288 role and action pairs.
 
@@ -66,10 +66,47 @@ A matrix test checks one action for all 6 roles: 48 tests cover 288 role and act
 | [F-11](docs/findings.md#f-11) | A file name of more than 255 characters gives `500`                         | Low      |
 | [F-12](docs/findings.md#f-12) | A file path outside the repository gives `500`                              | Low      |
 | [F-13](docs/findings.md#f-13) | A migrated approval loses its commit and no longer looks outdated           | Medium   |
+| [F-14](docs/findings.md#f-14) | A menu item is torn in two when the page arrives in parts                   | Low      |
 
 All except F-05 and F-06 have tests marked with `test.fail`: the assertion states the correct behaviour, and
 the test reports when Gitea fixes it. They are not reported upstream yet. Differences between the API and its
 documentation are listed separately in [contract deviations](docs/contract-deviations.md).
+
+## Response time
+
+`npm run load` sends a fixed number of requests per second to three endpoints for 30 seconds with k6. Each stands for
+one kind of work: many database queries, a permission filter, reading from Git.
+
+<!-- begin:load -->
+
+| Endpoint          | p95 in 3 runs, ms | Limit for p95, ms |
+| ----------------- | ----------------: | ----------------: |
+| List of 50 issues |     295, 319, 297 |               640 |
+| Repository search |        67, 74, 65 |               150 |
+| Content of a file |        27, 31, 27 |                70 |
+
+Measured on 2026-12-30 with Gitea 29.0.0, 5 requests per second to each endpoint at the same time, on AMD Ryzen 7 5700X3D, 16 threads, Windows 11, Docker Desktop (WSL 2, 16 CPUs, 15.6 GiB). The limit is about twice the slowest run.
+
+<!-- end:load -->
+
+The limits hold for this machine. They catch a clear slowdown, they are not a promise about Gitea. CI runs only
+`npm run load:smoke`, which checks the answers and not the time: the speed of a shared runner changes from run to run.
+
+The rate was chosen by measuring. At 10 requests per second the p95 of the issue list was three times higher, and at
+20 the server could not keep up. The reason is in the
+[observations](docs/findings.md#observations): a page of 50 issues costs about 770 SQL statements.
+
+## Built with an AI agent
+
+The agent works under the same rules as a person. Where a program can check a rule, a program does.
+
+| Part                                             | What it does                                                                                                     |
+| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| [`CLAUDE.md`](CLAUDE.md)                         | Boundaries and test rules: local stand only, facts before code, no weakened assertions                           |
+| [Skills](.claude/skills)                         | Step by step: `new-api-test`, `new-ui-test`, `triage-failure`. Each ends with a proof that the test can fail     |
+| [Hooks](.claude/hooks)                           | Lint after each edit. Before the agent may finish: typecheck and the tests that its changes affect               |
+| [ESLint rule](eslint-rules/no-hidden-bans.ts)    | Finds ways around the bans that `eslint-plugin-playwright` does not see, such as `querySelector` in `evaluate()` |
+| [Affected tests](scripts/impact/select-specs.ts) | Follows the imports from the changed files to the tests. When it is not sure, it runs everything                 |
 
 ## Architecture
 
@@ -98,6 +135,7 @@ flowchart LR
     gitea[Gitea 29.0.0]
     postgres[(PostgreSQL 18)]
     receiver[webhook receiver]
+    k6[k6]
   end
 
   tests --> fixtures
@@ -110,6 +148,7 @@ flowchart LR
   gitea -- migration from itself --> gitea
   tests -- recorded deliveries --> receiver
   gitea -. OpenAPI document .-> api
+  k6 -- fixed request rate --> gitea
 ```
 
 ## Access matrix
@@ -238,6 +277,10 @@ Every role uses a token with the `write:admin` scope, so only the role can cause
   machine and in CI. There are only 3, for things that a functional test cannot see.
 - **Chromium runs everything, Firefox and WebKit run `@smoke`.** Most risks here are on the server and do not
   depend on the browser.
+- **The load test fixes the request rate, not the number of users.** With a fixed number of users a slow server gets
+  fewer requests, and the result looks better than it is. A wrong or empty answer fails the run: it is also fast.
+- **A pull request runs `@smoke` and the affected tests, `main` runs everything.** The selection can be wrong, so it
+  never replaces the full run.
 - **The tests refuse to run against anything but the local stand.** They create and delete data.
 - **A flaky test fails the run.** It is listed separately in the job summary and does not count as a pass.
 
@@ -245,26 +288,29 @@ Risks, priorities and what is left out on purpose: [test strategy](docs/test-str
 
 ## Commands
 
-| Command                              | Purpose                                                           |
-| ------------------------------------ | ----------------------------------------------------------------- |
-| `npm run e2e`                        | Start the stand, install browsers, run all tests except snapshots |
-| `npm test`                           | All tests against the running stand                               |
-| `npm run test:smoke`                 | Tests tagged `@smoke`                                             |
-| `npm run test:visual`                | Compare snapshots in the Playwright container (3.6 GB image)      |
-| `npm run test:unit`                  | Tests of the framework itself                                     |
-| `npm run typecheck` / `npm run lint` | Static checks                                                     |
-| `npm run gen:api`                    | Regenerate API types from the running Gitea                       |
-| `npm run docs:update`                | Regenerate the tables of this page                                |
-| `npm run stand:up` / `stand:down`    | Start the stand / remove it together with its data                |
+| Command                              | Purpose                                                               |
+| ------------------------------------ | --------------------------------------------------------------------- |
+| `npm run e2e`                        | Start the stand, install browsers, run all tests except snapshots     |
+| `npm test`                           | All tests against the running stand                                   |
+| `npm run test:smoke`                 | Tests tagged `@smoke`                                                 |
+| `npm run test:affected`              | Tests that the changes of the branch can break                        |
+| `npm run load` / `load:smoke`        | Load test with time limits / a short run that checks only the answers |
+| `npm run test:visual`                | Compare snapshots in the Playwright container (3.6 GB image)          |
+| `npm run test:unit`                  | Tests of the framework itself                                         |
+| `npm run typecheck` / `npm run lint` | Static checks                                                         |
+| `npm run gen:api`                    | Regenerate API types from the running Gitea                           |
+| `npm run docs:update`                | Regenerate the tables of this page                                    |
+| `npm run stand:up` / `stand:down`    | Start the stand / remove it together with its data                    |
 
-## Limits and roadmap
+## Limits
 
 - One Gitea version, one database. SSH, LDAP, OAuth, packages, Actions and LFS are out of scope.
 - The contract check cannot notice a missing field where the document declares no required fields: 221 of 270
   schemas.
 - Axe finds only a part of accessibility problems. Keyboard use and screen readers are not tested.
 - A migration is tested from Gitea and from plain Git, not from GitHub or GitLab: that would need a foreign server.
-- Next: a k6 load test with measured thresholds.
+- The load test is short and runs on one computer together with the server. It says nothing about capacity.
+- The affected tests are found through imports. A dependency through the state of the server is not seen.
 
 ---
 

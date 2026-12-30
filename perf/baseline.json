@@ -1,0 +1,15 @@
+{
+  "requestsPerSecond": 5,
+  "measured": {
+    "date": "2026-12-30",
+    "gitea": "29.0.0",
+    "host": "AMD Ryzen 7 5700X3D, 16 threads, Windows 11, Docker Desktop (WSL 2, 16 CPUs, 15.6 GiB)",
+    "runs": 3,
+    "p95": {
+      "issues": [294.7, 319.4, 296.7],
+      "search": [67.3, 74.0, 65.3],
+      "file": [26.6, 31.4, 27.1]
+    }
+  },
+  "limits": { "issues": 640, "search": 150, "file": 70 }
+}

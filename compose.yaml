@@ -102,6 +102,18 @@ services:
     volumes:
       - .:/work
 
+  # Load test, started only by scripts/load-test.ts.
+  k6:
+    image: grafana/k6:2.4.0@sha256:d41bb79cd8de5a7ad619b53570e3712633e8bff0937010a5c6c57a4747e7a276
+    profiles: [perf]
+    # Shares the network of Gitea, so the network of Docker is not a part of the measured time.
+    network_mode: service:gitea
+    environment:
+      K6_NO_USAGE_REPORT: 'true'
+    working_dir: /perf
+    volumes:
+      - ./perf:/perf:ro
+
 volumes:
   postgres-data:
   gitea-data:

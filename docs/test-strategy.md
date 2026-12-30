@@ -1,8 +1,8 @@
 # Test strategy
 
 Target: Gitea 29.0.0 with PostgreSQL 18.7, started locally from [`compose.yaml`](../compose.yaml).
-Status: stage 4. Everything except load testing is covered, current numbers are in the [README](../README.md#coverage). Numbers marked "target" are plans,
-not results.
+Status: all planned areas are covered, current numbers are in the [README](../README.md#coverage). Numbers marked
+"target" were the plan, not results.
 
 Facts below were checked on 2026-12-29 against the running instance, its `/openapi3.v1.json`, the live
 database schema and the `v29.0.0` source tag.
@@ -132,6 +132,15 @@ The targets are a guide. A test that adds no new risk coverage is not written.
   and one UI test opens an SVG whose script tries to use the session of the reader.
 - Gitea does not unpack uploaded archives. The tests check that a hostile archive comes back unchanged.
 
+### Load
+
+- The rate is below the point where requests start to wait for each other. Above it, p95 shows the length of the queue
+  and not the speed of the endpoint. 20 requests per second to each endpoint were too many, 5 give stable results.
+- The baseline has three runs, and the limit is about twice the slowest. The conditions are stored next to the
+  numbers in [`perf/baseline.json`](../perf/baseline.json). On another machine it has to be measured again.
+- k6 shares the network of the Gitea container, so the network of Docker is not measured.
+- Each answer is checked for the prepared data. The first 5 seconds only fill caches and are not measured.
+
 ## 4. Test data and isolation
 
 - Role accounts (site admin, owner, writer, reader, outsider) are created once by the seed. Anonymous has no
@@ -180,14 +189,15 @@ A suspected vulnerability is never committed here. It is reported privately unde
 - Each group is shown to fail when the expectation or the permission is changed.
 - A confirmed product defect uses `test.fail` with a link to `docs/findings.md`. Assertions are not weakened.
 
-## 8. Planned repository structure
+## 8. Repository structure
 
 ```text
 compose.yaml            Stand: Gitea, PostgreSQL, webhook receiver
 docker/webhook-receiver/ Records the webhooks that Gitea sends
 docker/postgres/        Read-only database role
 .github/                CI workflows and the shared setup action
-scripts/                Environment setup, seed, PR impact
+CLAUDE.md, .claude/     Rules, skills and hooks for the AI agent
+scripts/                Environment setup, seed, affected tests, load test
 src/config/             Environment validation and the base URL guard
 src/api/                Typed client and generated OpenAPI types
 src/db/                 SELECT-only queries
@@ -209,7 +219,7 @@ docs/                   Strategy, findings, contract deviations
   overrides the peer. The generated file is committed, and CI fails if it differs from the running Gitea.
 - Visual snapshots are made and compared only in the Playwright container, so fonts do not depend on the host.
   The container shares the network of Gitea: `localhost:3300` is the same address, and the base URL guard
-  needs no exception. There are 3 snapshots, of parts of a page without unique names. k6 will also run in a
+  needs no exception. There are 3 snapshots, of parts of a page without unique names. k6 also runs in a
   container.
 - CI runs on Node.js 24, the oldest supported version. The types come from the same version.
 - Images are pinned by version and digest.
