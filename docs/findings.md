@@ -25,6 +25,7 @@ Not reported upstream yet. A suspected vulnerability would not appear here, see 
 | [F-10](#f-10) | A review does not update the comment counter of its pull request            | Low      | `tests/api/integrity/counters.spec.ts`            |
 | [F-11](#f-11) | A file name of more than 255 characters gives `500`                         | Low      | `tests/api/files/attachments.spec.ts`             |
 | [F-12](#f-12) | A file path outside the repository gives `500`                              | Low      | `tests/api/files/repository-files.spec.ts`        |
+| [F-13](#f-13) | A migrated approval loses its commit and no longer looks outdated           | Medium   | `tests/api/migration/migration.spec.ts`           |
 
 ## F-01
 
@@ -202,6 +203,21 @@ message.**
 - Cause: `handleChangeRepoFilesError` in `routers/api/v1/repo/file.go` does not know the error of
   `git ls-files`, which is the first to notice the path.
 
+## F-13
+
+**A migration drops the commit of a review, and an outdated approval looks current in the copy.**
+
+1. Approve a pull request, then push another commit to it. The approval is now `stale`.
+2. Migrate the repository from Gitea to Gitea with its pull requests.
+3. Compare `GET /repos/{owner}/{repo}/pulls/{index}/reviews` of both repositories.
+
+- Expected: the same `commit_id` and `stale: true`.
+- Actual: `commit_id` is empty and `stale` is `false`. The text, the state and the reviewer are correct.
+- Impact: the copy shows an approval for code that the reviewer has not seen, and nothing tells which version
+  was approved.
+- Cause: the commit is downloaded, but `CreateReviews` in `services/migrations/gitea_uploader.go` does not write
+  it to the new review. The `stale` mark is not downloaded at all.
+
 ## Observations
 
 Not counted as defects, because the intent is not clear from the documentation.
@@ -220,4 +236,7 @@ Not counted as defects, because the intent is not clear from the documentation.
 - **Gitea checks the extension of an attachment or its content, not whether they match.** A program renamed to
   `photo.png` is accepted. It is served as `application/octet-stream` without type guessing and in a sandbox,
   so a browser neither shows nor runs it.
+- **The name of a downloaded file keeps characters that reverse text.** `photo<U+202E>gnp.txt` can look like
+  `phototxt.png`. `Content-Disposition` replaces the character in `filename` but keeps it in `filename*`, which
+  browsers prefer. The response is safe. What the user sees when saving the file is up to the browser.
 - **A failed webhook delivery is not repeated.** The owner sees it on the settings page and can send it again.

@@ -34,16 +34,16 @@ Counted by `playwright test --list`, not by hand. CI fails if the numbers are ou
 | `tests/api/privacy`      | Private data in direct requests, lists, search, feeds and error texts; foreign ids (IDOR)           |      33 |
 | `tests/api/contract`     | Real responses against the OpenAPI document of the running server                                   |      24 |
 | `tests/api/integrity`    | PostgreSQL after API operations: rights, counters, links, leftovers of deletes                      |      20 |
-| `tests/api/migration`    | Copy of a repository against its source, repeat, wrong token or address, blocked hosts              |      11 |
+| `tests/api/migration`    | Copy of a repository against its source, repeat, wrong token or address, blocked hosts              |      12 |
 | `tests/api/webhooks`     | Signature, payload, filters, a failing or slow receiver, blocked addresses, redirects               |      13 |
-| `tests/api/files`        | Size, type, renamed files, hostile names and archives, how files are served                         |      24 |
+| `tests/api/files`        | Size, type, renamed files, hostile names and archives, how files are served                         |      25 |
 | `tests/api/concurrency`  | Parallel merge, create, close and delete: one effect, a clear answer                                |       6 |
 | `tests/ui/journeys`      | Sign-up, sign-in, sessions, repositories, issues, review and merge, organizations, webhooks, search |      33 |
 | `tests/ui/files`         | An uploaded SVG with a script, markup in a file name                                                |       2 |
 | `tests/ui/concurrency`   | Double clicks and a merge from an outdated window                                                   |       4 |
 | `tests/ui/accessibility` | WCAG 2.1 AA with axe on 12 pages against a baseline of known violations                             |      12 |
 | `tests/visual`           | Snapshots of the sign-in form, rendered Markdown and code                                           |       3 |
-| **Total**                |                                                                                                     | **247** |
+| **Total**                |                                                                                                     | **249** |
 
 A matrix test checks one action for all 6 roles: 48 tests cover 288 role and action pairs.
 
@@ -65,6 +65,7 @@ A matrix test checks one action for all 6 roles: 48 tests cover 288 role and act
 | [F-10](docs/findings.md#f-10) | A review does not update the comment counter of its pull request            | Low      |
 | [F-11](docs/findings.md#f-11) | A file name of more than 255 characters gives `500`                         | Low      |
 | [F-12](docs/findings.md#f-12) | A file path outside the repository gives `500`                              | Low      |
+| [F-13](docs/findings.md#f-13) | A migrated approval loses its commit and no longer looks outdated           | Medium   |
 
 All except F-05 and F-06 have tests marked with `test.fail`: the assertion states the correct behaviour, and
 the test reports when Gitea fixes it. They are not reported upstream yet. Differences between the API and its
