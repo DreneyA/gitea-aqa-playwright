@@ -8,7 +8,6 @@ export class PullRequestPage {
   /** Present only if the pull request can be merged now, or disabled for a draft. */
   readonly mergeButton: Locator;
   readonly confirmMergeButton: Locator;
-  readonly bypassCheckbox: Locator;
   readonly #page: Page;
 
   constructor(page: Page) {
@@ -17,7 +16,6 @@ export class PullRequestPage {
     this.title = this.main.getByRole('heading', { level: 1 });
     this.mergeButton = this.main.getByRole('button', { name: 'Create merge commit' });
     this.confirmMergeButton = this.main.getByRole('button', { name: /^Confirm merge/ });
-    this.bypassCheckbox = this.main.getByRole('checkbox', { name: /bypass rules/ });
   }
 
   async goto({ owner, repo }: RepositoryRef, index: number): Promise<void> {
