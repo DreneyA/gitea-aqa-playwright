@@ -1,10 +1,25 @@
 import type { Locator, Page } from '@playwright/test';
+import type { RepositoryRef } from '../api/types.ts';
 
 export class RepositoryPage {
   /** Title of the rendered README, which Gitea generates from the repository name. */
   readonly readmeTitle: Locator;
+  readonly settingsLink: Locator;
+  readonly #page: Page;
+  readonly #main: Locator;
 
   constructor(page: Page) {
-    this.readmeTitle = page.getByRole('main').getByRole('heading', { level: 1 });
+    this.#page = page;
+    this.#main = page.getByRole('main');
+    this.readmeTitle = this.#main.getByRole('heading', { level: 1 });
+    this.settingsLink = this.#main.getByRole('link', { name: 'Settings' });
+  }
+
+  async goto({ owner, repo }: RepositoryRef): Promise<void> {
+    await this.#page.goto(`/${owner}/${repo}`);
+  }
+
+  file(name: string): Locator {
+    return this.#main.getByRole('link', { name, exact: true });
   }
 }

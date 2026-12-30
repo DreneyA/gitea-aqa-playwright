@@ -1,7 +1,7 @@
 import type { GiteaClient } from '../../../src/api/client.ts';
-import type { RepositoryRef } from '../../../src/api/types.ts';
 import { accounts, type Role } from '../../../src/config/roles.ts';
 import { expect, test } from '../../../src/fixtures/index.ts';
+import { addFile, openPullRequest } from '../../../src/fixtures/pull-requests.ts';
 import type { RepositoryFactory } from '../../../src/fixtures/repositories.ts';
 import type { UserFactory } from '../../../src/fixtures/users.ts';
 import {
@@ -34,30 +34,6 @@ async function observe<Target>(
   return Object.fromEntries(await Promise.all(cells));
 }
 
-async function addBranch(owner: GiteaClient, ref: RepositoryRef, branch: string): Promise<void> {
-  await owner.call('post', '/repos/{owner}/{repo}/contents/{filepath}', {
-    path: { ...ref, filepath: `${branch}.txt` },
-    body: { content: '', message: `Add ${branch}`, branch: 'main', new_branch: branch },
-  });
-}
-
-async function openPullRequest(owner: GiteaClient, ref: RepositoryRef): Promise<number> {
-  await addBranch(owner, ref, 'proposal');
-  const { number = 0 } = await owner.call('post', '/repos/{owner}/{repo}/pulls', {
-    path: ref,
-    body: { title: 'Existing pull request', head: 'proposal', base: 'main' },
-  });
-  const isMergeable = async () => {
-    const pull = await owner.call('get', '/repos/{owner}/{repo}/pulls/{index}', {
-      path: { ...ref, index: number },
-    });
-    return pull.mergeable;
-  };
-  // Gitea checks for conflicts in the background and refuses to merge until it is done.
-  await expect.poll(isMergeable, { intervals: [50, 100, 200] }).toBe(true);
-  return number;
-}
-
 async function arrangeRepository(
   repositories: RepositoryFactory,
   owner: GiteaClient,
@@ -69,7 +45,8 @@ async function arrangeRepository(
     collaborators: { reader: 'read', writer: 'write' },
   });
   const target = { ...ref, issue: 0, pull: 0, label: 0 };
-  if (needs.includes('branch')) await addBranch(owner, ref, 'feature');
+  if (needs.includes('branch'))
+    await addFile(owner, ref, { filepath: 'feature.txt', branch: 'feature' });
   if (needs.includes('issue')) {
     const body = { title: 'Existing issue' };
     const issue = await owner.call('post', '/repos/{owner}/{repo}/issues', { path: ref, body });

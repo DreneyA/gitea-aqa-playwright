@@ -27,8 +27,13 @@ export class RepositoryFactory {
   /** Reserves a unique name for a repository that the test creates itself, for example in the UI. */
   reserve(owner: string = accounts.owner.username): RepositoryRef {
     const ref = { owner, repo: uniqueName('repo') };
-    this.#created.push(ref);
+    this.track(ref);
     return ref;
+  }
+
+  /** Also deletes a repository whose name the test does not choose, for example a fork. */
+  track(ref: RepositoryRef): void {
+    this.#created.push(ref);
   }
 
   async create(options: CreateOptions = {}): Promise<RepositoryRef> {

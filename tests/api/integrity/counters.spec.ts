@@ -1,6 +1,6 @@
 // Gitea stores counters instead of counting rows. They are compared with the rows after every step.
 import { accounts } from '../../../src/config/roles.ts';
-import { repositoryCounters } from '../../../src/db/queries.ts';
+import { mergedPullRequest, repositoryCounters } from '../../../src/db/queries.ts';
 import { expect, test } from '../../../src/fixtures/index.ts';
 
 const repo = '/repos/{owner}/{repo}';
@@ -63,13 +63,7 @@ test('a merge updates the pull request, its issue and the counters together', as
   const main = await api.owner.call('get', `${repo}/branches/{branch}`, {
     path: { ...path, branch: 'main' },
   });
-  const [merged] = await db.rows(
-    `SELECT p.has_merged, p.merged_commit_id, i.is_closed, u.lower_name AS merger
-     FROM pull_request p JOIN issue i ON i.id = p.issue_id JOIN "user" u ON u.id = p.merger_id
-     WHERE p.base_repo_id = $1`,
-    [id],
-  );
-  expect(merged).toEqual({
+  expect(await mergedPullRequest(db, id)).toEqual({
     has_merged: true,
     merged_commit_id: main.commit?.id,
     is_closed: true,

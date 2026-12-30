@@ -21,9 +21,15 @@ export class OrganizationFactory {
     this.#owner = owner;
   }
 
+  /** Reserves a name that the test creates itself, for example in the UI. */
+  reserve(): string {
+    const name = uniqueName('org');
+    this.#created.push(name);
+    return name;
+  }
+
   async create(visibility: 'public' | 'limited' | 'private' = 'private'): Promise<string> {
-    const username = uniqueName('org');
-    this.#created.push(username);
+    const username = this.reserve();
     await this.#owner.call('post', '/orgs', { body: { username, visibility } });
     return username;
   }

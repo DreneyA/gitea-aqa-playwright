@@ -6,15 +6,11 @@ import { issueToken, revokeToken, type TokenScope } from '../api/tokens.ts';
 import { uniqueName } from '../builders/names.ts';
 import { accounts, storageStatePath, type AccountRole, type Role } from '../config/roles.ts';
 import { Database } from '../db/database.ts';
-import { IssuePage } from '../pages/issue-page.ts';
-import { NewIssuePage } from '../pages/new-issue-page.ts';
-import { NewRepositoryPage } from '../pages/new-repository-page.ts';
-import { RepositoryPage } from '../pages/repository-page.ts';
-import { SignInPage } from '../pages/sign-in-page.ts';
+import { App } from '../pages/app.ts';
 import { runCleanup, type CleanupStep } from './cleanup.ts';
 import { OrganizationFactory } from './organizations.ts';
 import { RepositoryFactory } from './repositories.ts';
-import { UserFactory } from './users.ts';
+import { UserFactory, type TestUser } from './users.ts';
 
 /**
  * Opens a client with a token that has exactly the given scopes, or with the password for the few
@@ -43,11 +39,10 @@ interface TestFixtures {
   repositories: RepositoryFactory;
   users: UserFactory;
   connect: Connect;
-  signInPage: SignInPage;
-  newRepositoryPage: NewRepositoryPage;
-  repositoryPage: RepositoryPage;
-  newIssuePage: NewIssuePage;
-  issuePage: IssuePage;
+  /** All pages in the window of the test itself. */
+  app: App;
+  /** Opens one more window, signed in as a role or as a throwaway user. */
+  openAs: (who: AccountRole | TestUser) => Promise<App>;
 }
 
 export const test = base.extend<TestFixtures, WorkerFixtures>({
@@ -140,11 +135,26 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
     await factory.cleanup();
   },
 
-  signInPage: async ({ page }, use) => use(new SignInPage(page)),
-  newRepositoryPage: async ({ page }, use) => use(new NewRepositoryPage(page)),
-  repositoryPage: async ({ page }, use) => use(new RepositoryPage(page)),
-  newIssuePage: async ({ page }, use) => use(new NewIssuePage(page)),
-  issuePage: async ({ page }, use) => use(new IssuePage(page)),
+  app: async ({ page }, use) => use(new App(page)),
+
+  openAs: async ({ browser }, use) => {
+    const cleanup: CleanupStep[] = [];
+    await use(async (who) => {
+      const isRole = typeof who === 'string';
+      const context = await browser.newContext({
+        storageState: isRole ? storageStatePath(who) : { cookies: [], origins: [] },
+      });
+      cleanup.push(() => context.close());
+      const app = new App(await context.newPage());
+      if (!isRole) {
+        await app.signIn.goto();
+        await app.signIn.signIn(who.username, who.password);
+        await app.navigationBar.profileMenu.waitFor();
+      }
+      return app;
+    });
+    await runCleanup(cleanup);
+  },
 });
 
-export { expect } from '@playwright/test';
+export { expect, type Page } from '@playwright/test';

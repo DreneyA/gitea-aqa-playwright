@@ -1,20 +1,19 @@
 import type { Locator, Page } from '@playwright/test';
-import { NavigationBar } from './navigation-bar.ts';
 
 export class SignInPage {
-  readonly navigationBar: NavigationBar;
   /** Gitea shows the error as plain text without a role, so tests check the text of this region. */
   readonly main: Locator;
   readonly #page: Page;
 
   constructor(page: Page) {
     this.#page = page;
-    this.navigationBar = new NavigationBar(page);
     this.main = page.getByRole('main');
   }
 
-  async goto(): Promise<void> {
-    await this.#page.goto('/user/login');
+  /** @param redirectTo where Gitea should go after the sign-in */
+  async goto(redirectTo?: string): Promise<void> {
+    const query = redirectTo ? `?redirect_to=${encodeURIComponent(redirectTo)}` : '';
+    await this.#page.goto(`/user/login${query}`);
   }
 
   async signIn(username: string, password: string): Promise<void> {

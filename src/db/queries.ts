@@ -68,6 +68,27 @@ export async function repositoryCounters(
   return { stored, counted };
 }
 
+/** How many times the timeline of an issue says that it was closed. */
+export async function closeEvents(db: Database, issueId: number): Promise<number> {
+  const CLOSE = 2;
+  const rows = await db.rows('SELECT id FROM comment WHERE issue_id = $1 AND type = $2', [
+    issueId,
+    CLOSE,
+  ]);
+  return rows.length;
+}
+
+/** The merged state is spread over two tables: the pull request and the issue it extends. */
+export async function mergedPullRequest(db: Database, repoId: number): Promise<object | undefined> {
+  const [row] = await db.rows(
+    `SELECT p.has_merged, p.merged_commit_id, i.is_closed, u.lower_name AS merger
+     FROM pull_request p JOIN issue i ON i.id = p.issue_id JOIN "user" u ON u.id = p.merger_id
+     WHERE p.base_repo_id = $1`,
+    [repoId],
+  );
+  return row;
+}
+
 /**
  * Tables with rows that point to the given id through one of the columns.
  *
