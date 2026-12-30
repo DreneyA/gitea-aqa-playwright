@@ -13,7 +13,7 @@
     "test": "playwright test",
     "test:smoke": "playwright test --grep @smoke",
     "test:visual": "node scripts/playwright-container.mjs --project=visual",
-    "test:unit": "node --test \"src/**/*.test.ts\"",
+    "test:unit": "node --test \"{src,scripts,eslint-rules}/**/*.test.ts\"",
     "typecheck": "tsc",
     "lint": "eslint . --max-warnings=0 && prettier --check .",
     "format": "prettier --write .",

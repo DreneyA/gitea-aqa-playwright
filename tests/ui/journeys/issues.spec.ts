@@ -121,6 +121,7 @@ test.describe('As the owner', () => {
     // The page also holds the escaped source, so a text search in the HTML would not do.
     const active = await rendered.evaluate((element) =>
       Array.from(
+        // eslint-disable-next-line local/no-hidden-bans -- no locator finds an element by an attribute
         element.querySelectorAll('script, iframe, [onerror], a[href^="javascript:"]'),
         (found) => found.outerHTML,
       ),

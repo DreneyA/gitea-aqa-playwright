@@ -2,6 +2,7 @@ import js from '@eslint/js';
 import { defineConfig } from 'eslint/config';
 import playwright from 'eslint-plugin-playwright';
 import tseslint from 'typescript-eslint';
+import { noHiddenBans } from './eslint-rules/no-hidden-bans.ts';
 
 export default defineConfig(
   {
@@ -28,12 +29,19 @@ export default defineConfig(
     },
   },
   {
+    // Runs in k6, which has its own globals.
+    files: ['perf/*.js'],
+    languageOptions: { globals: { __ENV: 'readonly', __ITER: 'readonly', open: 'readonly' } },
+  },
+  {
     files: ['**/*.mjs'],
     languageOptions: {
       globals: {
+        AbortSignal: 'readonly',
         Buffer: 'readonly',
         clearTimeout: 'readonly',
         console: 'readonly',
+        fetch: 'readonly',
         process: 'readonly',
         setTimeout: 'readonly',
         URL: 'readonly',
@@ -44,10 +52,13 @@ export default defineConfig(
     files: ['tests/**/*.ts', 'src/pages/**/*.ts', 'src/fixtures/**/*.ts'],
     ignores: ['**/*.test.ts'],
     extends: [playwright.configs['flat/recommended']],
+    plugins: { local: { rules: { 'no-hidden-bans': noHiddenBans } } },
     rules: {
+      'local/no-hidden-bans': 'error',
       'playwright/no-wait-for-timeout': 'error',
       'playwright/no-networkidle': 'error',
-      'playwright/no-force-option': 'error',
+      // local/no-hidden-bans also finds an option that is kept in a variable.
+      'playwright/no-force-option': 'off',
       'playwright/no-raw-locators': 'error',
       'playwright/no-conditional-in-test': 'error',
       'playwright/no-conditional-expect': 'error',
@@ -78,6 +89,10 @@ export default defineConfig(
               importNames: ['expect'],
               message: 'Page Objects expose locators and actions. Assertions belong in tests.',
             },
+            ...['node:assert', 'node:assert/strict'].map((name) => ({
+              name,
+              message: 'Assertions belong in tests.',
+            })),
           ],
           patterns: [
             {
