@@ -1,16 +1,13 @@
 import { defineConfig, devices } from '@playwright/test';
 import { env } from './src/config/env.ts';
 import './src/config/run-id.ts';
+import { inContainer, runFolder } from './src/config/run-mode.ts';
 
 const isCI = Boolean(process.env.CI);
-// Pixels depend on the fonts of the system, so snapshots are compared only in the Playwright container.
-// The "playwright" service in compose.yaml sets the variable.
-const withVisual = process.env.VISUAL_TESTS === '1';
 
 export default defineConfig({
   testDir: './tests',
-  // Its own folder: Playwright empties it at the start, and both runs may go at the same time.
-  outputDir: withVisual ? './test-results-visual' : './test-results',
+  outputDir: runFolder('./test-results'),
   fullyParallel: true,
   forbidOnly: isCI,
   // The retry only tells a flaky test from a broken one. A flaky test still fails the run.
@@ -21,10 +18,10 @@ export default defineConfig({
     ? [
         ['list'],
         ['blob'],
-        ['html', { open: 'never' }],
-        ['json', { outputFile: 'test-results/report.json' }],
+        ['html', { open: 'never', outputFolder: runFolder('playwright-report') }],
+        ['json', { outputFile: `${runFolder('test-results')}/report.json` }],
       ]
-    : [['list'], ['html', { open: 'never' }]],
+    : [['list'], ['html', { open: 'never', outputFolder: runFolder('playwright-report') }]],
   use: {
     baseURL: env.baseUrl,
     locale: 'en-US',
@@ -61,7 +58,7 @@ export default defineConfig({
       dependencies: ['setup'],
       use: { ...devices['Desktop Safari'] },
     },
-    ...(withVisual
+    ...(inContainer
       ? [
           {
             name: 'visual',

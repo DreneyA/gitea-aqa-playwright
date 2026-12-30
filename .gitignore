@@ -1,8 +1,7 @@
 node_modules/
 .env
-.auth/
-playwright-report/
+.auth*/
+playwright-report*/
 blob-report/
-test-results/
-test-results-visual/
+test-results*/
 *.log

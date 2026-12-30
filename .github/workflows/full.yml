@@ -71,12 +71,12 @@ jobs:
       - run: npm run test:visual
       - name: Job summary
         if: ${{ !cancelled() }}
-        run: node scripts/ci-summary.mjs test-results/report.json >> "$GITHUB_STEP_SUMMARY"
+        run: node scripts/ci-summary.mjs test-results-visual/report.json >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ failure() }}
         with:
           name: visual-report
-          path: playwright-report/
+          path: playwright-report-visual/
           retention-days: 14
 
   report:

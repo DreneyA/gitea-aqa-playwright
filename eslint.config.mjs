@@ -7,11 +7,10 @@ export default defineConfig(
   {
     ignores: [
       'node_modules/',
-      'playwright-report/',
-      'test-results/',
-      'test-results-visual/',
+      'playwright-report*/',
+      'test-results*/',
       'blob-report/',
-      '.auth/',
+      '.auth*/',
       'src/api/schema.gen.d.ts',
     ],
   },

@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import type { TokenScope } from '../api/tokens.ts';
 import { env } from './env.ts';
+import { runFolder } from './run-mode.ts';
 
 export type AccountRole = 'admin' | 'owner' | 'writer' | 'reader' | 'outsider';
 export type Role = AccountRole | 'anonymous';
@@ -41,5 +42,5 @@ export const accounts: Readonly<Record<AccountRole, Account>> = {
 export const accountRoles = Object.keys(accounts) as AccountRole[];
 
 export function storageStatePath(role: AccountRole): string {
-  return fileURLToPath(new URL(`../../.auth/${role}.json`, import.meta.url));
+  return fileURLToPath(new URL(`../../${runFolder('.auth')}/${role}.json`, import.meta.url));
 }

@@ -76,6 +76,8 @@ services:
     environment:
       CI: ${CI:-}
       VISUAL_TESTS: '1'
+      # Writable for any user, see scripts/playwright-container.mjs.
+      HOME: /tmp
       QA_DB_HOST: postgres
       QA_DB_PORT: '5432'
     working_dir: /work

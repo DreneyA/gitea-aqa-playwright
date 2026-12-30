@@ -12,7 +12,7 @@
     "stand:down": "docker compose down -v",
     "test": "playwright test",
     "test:smoke": "playwright test --grep @smoke",
-    "test:visual": "docker compose run --rm playwright npx playwright test --project=visual",
+    "test:visual": "node scripts/playwright-container.mjs --project=visual",
     "test:unit": "node --test \"src/**/*.test.ts\"",
     "typecheck": "tsc",
     "lint": "eslint . --max-warnings=0 && prettier --check .",
