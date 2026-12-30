@@ -28,21 +28,26 @@ for (const filepath of [
   });
 }
 
-test('a path outside the repository is refused with a client error', async ({
-  api,
-  repositories,
-}) => {
-  const path = { ...(await repositories.create()), filepath: '../outside.txt' };
+for (const [what, filepath] of [
+  ['a relative', '../outside.txt'],
+  ['an absolute', '/outside.txt'],
+] as const) {
+  test(`${what} path outside the repository is refused with a client error`, async ({
+    api,
+    repositories,
+  }) => {
+    const path = { ...(await repositories.create()), filepath };
 
-  const { status, body } = await api.owner.send('post', contents, {
-    path,
-    body: { content: '', message: 'Add' },
+    const { status, body } = await api.owner.send('post', contents, {
+      path,
+      body: { content: '', message: 'Add' },
+    });
+
+    test.fail(true, 'docs/findings.md F-12: Gitea answers 500 with an empty message');
+    expect(String(status)).toMatch(/^4\d\d$/);
+    expect(body).toHaveProperty('message', expect.stringMatching(/\S/));
   });
-
-  test.fail(true, 'docs/findings.md F-12: Gitea answers 500 with an empty message');
-  expect(String(status)).toMatch(/^4\d\d$/);
-  expect(body).toHaveProperty('message', expect.stringMatching(/\S/));
-});
+}
 
 for (const [filepath, content, type] of [
   [
@@ -72,7 +77,7 @@ for (const [filepath, content, type] of [
       expect(served.headers, view).toMatchObject({
         'content-type': type,
         'x-content-type-options': 'nosniff',
-        'content-security-policy': expect.stringMatching(/^sandbox\b(?!.*allow-same-origin)/),
+        'content-security-policy': expect.stringMatching(/(^|; *)sandbox\b(?!.*allow-same-origin)/),
       });
     }
   });

@@ -95,14 +95,15 @@ for (const [what, content, type] of [
     expect(served.headers).toMatchObject({
       'content-type': type,
       'x-content-type-options': 'nosniff',
-      'content-security-policy': expect.stringMatching(/^sandbox\b(?!.*allow-same-origin)/),
+      'content-security-policy': expect.stringMatching(/(^|; *)sandbox\b(?!.*allow-same-origin)/),
     });
   });
 }
 
 const inQuery = (name: string): UploadedFile => ({ ...file('a.txt'), nameInQuery: name });
 
-// The name goes into a response header and to the disk of the person who saves the file.
+// The name goes into a response header. The plain form of it is cleaned. The encoded one keeps every
+// character, so what is saved to a disk is up to the browser, see the observations in docs/findings.md.
 for (const [what, upload, header] of [
   ['a path', file('../../../etc/passwd.txt'), 'inline; filename=passwd.txt'],
   ['a path in the query', inQuery('../../../etc/passwd.txt'), 'inline; filename=passwd.txt'],
@@ -117,7 +118,7 @@ for (const [what, upload, header] of [
     "inline; filename=photo_gnp.txt; filename*=utf-8''photo%E2%80%AEgnp.txt",
   ],
 ] as const) {
-  test(`a name with ${what} is harmless in the response`, async ({ api, issue }) => {
+  test(`a name with ${what} cannot change the response headers`, async ({ api, issue }) => {
     const attached = await api.owner.attach(issue, upload);
 
     const served = await api.owner.download(attached.browser_download_url ?? '');

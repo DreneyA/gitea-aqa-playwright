@@ -1,20 +1,30 @@
 // The API tests check the headers of an uploaded file. These check what a browser makes of them.
 import { expect, test } from '../../../src/fixtures/index.ts';
 
-/** Reports in its own text whether it can use the session of the person who opened it. */
+/**
+ * Reports in its own text whether it can use the session of the person who opened it. The test waits for
+ * "blocked", which also proves that the script ran. If Gitea forbids scripts in such files, the test fails:
+ * then nothing would show that the sandbox still works, and the test has to be written anew.
+ */
 const hostileImage = `
 <svg xmlns="http://www.w3.org/2000/svg" width="400" height="80">
   <text id="storage" y="20">storage: script did not run</text>
-  <text id="settings" y="40">settings: script did not run</text>
+  <text id="cookies" y="40">cookies: script did not run</text>
+  <text id="settings" y="60">settings: script did not run</text>
   <script>
     const report = (id, result) => {
       document.getElementById(id).textContent = id + ': ' + result;
     };
-    try {
-      report('storage', 'open ' + localStorage.length);
-    } catch {
-      report('storage', 'blocked');
-    }
+    const attempt = (id, read) => {
+      try {
+        read();
+        report(id, 'open');
+      } catch {
+        report(id, 'blocked');
+      }
+    };
+    attempt('storage', () => localStorage.length);
+    attempt('cookies', () => document.cookie);
     fetch('/user/settings')
       .then((response) => response.text())
       .then(() => report('settings', 'open'))
@@ -42,6 +52,7 @@ test.describe('As a reader', () => {
       await page.goto(url);
 
       await expect(page.getByText('storage: blocked', { exact: true })).toBeVisible();
+      await expect(page.getByText('cookies: blocked', { exact: true })).toBeVisible();
       await expect(page.getByText('settings: blocked', { exact: true })).toBeVisible();
     },
   );
