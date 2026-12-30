@@ -10,7 +10,7 @@ services:
       QA_DB_USER: ${QA_DB_USER:?Run "npm run stand:up", it generates .env}
       QA_DB_PASSWORD: ${QA_DB_PASSWORD:?Run "npm run stand:up", it generates .env}
     ports:
-      - '127.0.0.1:${QA_DB_PORT:-54329}:5432'
+      - '127.0.0.1:${QA_DB_PORT:-15432}:5432'
     volumes:
       # PostgreSQL 18 images keep PGDATA in a versioned subdirectory of this path.
       - postgres-data:/var/lib/postgresql
