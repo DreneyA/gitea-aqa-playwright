@@ -73,8 +73,9 @@ A matrix test checks one action for all 6 roles: 48 tests cover 288 role and act
 All except F-05 and F-06 have tests marked with `test.fail`: the assertion states the correct behaviour, and
 the test reports when Gitea fixes it.
 
-Reported upstream so far: F-02 as [go-gitea/gitea#41365](https://github.com/go-gitea/gitea/issues/41365) and F-13 as
-[go-gitea/gitea#41366](https://github.com/go-gitea/gitea/issues/41366). Differences between the API and its
+Reported upstream so far: F-02 as [go-gitea/gitea#41365](https://github.com/go-gitea/gitea/issues/41365), F-13 as
+[go-gitea/gitea#41366](https://github.com/go-gitea/gitea/issues/41366) and F-15 as
+[go-gitea/gitea#41377](https://github.com/go-gitea/gitea/issues/41377). Differences between the API and its
 documentation are listed separately in [contract deviations](docs/contract-deviations.md).
 
 ## Where to look first
