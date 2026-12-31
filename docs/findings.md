@@ -83,9 +83,11 @@ Reported as [go-gitea/gitea#41365](https://github.com/go-gitea/gitea/issues/4136
 2. Send `DELETE` for both in parallel.
 
 - Expected: both are deleted, or one gets a status that invites a retry.
-- Actual: 174 of 174 measured attempts gave one `204` and one `500`. In one busy test run both were deleted,
-  so the test repeats the race three times. The log has
-  `reset 'fork_id' and 'is_fork': pq: deadlock detected (40P01)`.
+- Actual: 174 of 174 attempts on a local machine gave one `204` and one `500`. The log has
+  `reset 'fork_id' and 'is_fork': pq: deadlock detected (40P01)`. Forks of one source that are deleted together also
+  block each other: `decrease fork count: pq: deadlock detected`.
+- How often: it depends on the timing. With one fork the race is missed when the requests arrive 20 to 35 ms apart, and
+  one CI run missed it six times in a row. The test therefore deletes three forks and their source, three times.
 - Impact: a cleanup script or two users hit a server error. The transaction is rolled back and a repeated
   request succeeds.
 - Found by the parallel cleanup of these tests. The cleanup now deletes repositories one at a time.

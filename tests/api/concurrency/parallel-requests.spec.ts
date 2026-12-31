@@ -124,22 +124,30 @@ test('an issue closed by parallel requests is counted once', async ({ api, db, r
   expect(await closeEvents(db, issue.id ?? 0)).toBe(1);
 });
 
-test('a fork and its source can be deleted at the same time', async ({ api, repositories }) => {
+test('forks and their source can be deleted at the same time', async ({ api, repositories }) => {
+  // One fork is not enough: the race is missed when the requests arrive 20 ms apart, as on a CI runner.
+  const forkOwners = ['writer', 'reader', 'outsider'] as const;
   const results: number[][] = [];
   for (let n = 0; n < ROUNDS; n++) {
     const source = await repositories.create({ private: false });
-    const fork = { ...source, owner: accounts.writer.username };
-    repositories.track(fork);
-    await api.writer.call('post', `${repo}/forks`, { path: source, body: {} });
+    for (const role of forkOwners) {
+      repositories.track({ ...source, owner: accounts[role].username });
+      await api[role].call('post', `${repo}/forks`, { path: source, body: {} });
+    }
 
     const deletions = await Promise.all([
+      ...forkOwners.map((role) =>
+        api[role].send('delete', repo, {
+          path: { ...source, owner: accounts[role].username },
+        }),
+      ),
+      // Last, because the forks no longer race when the source is gone.
       api.owner.send('delete', repo, { path: source }),
-      api.writer.send('delete', repo, { path: fork }),
     ]);
     results.push(statuses(deletions));
   }
 
   expect(results.map(([deleted]) => deleted)).toEqual(results.map(() => 204));
   test.fail(true, 'docs/findings.md F-04: one request ends in a database deadlock');
-  expect(results).toEqual(results.map(() => [204, 204]));
+  expect(results).toEqual(results.map(() => [204, 204, 204, 204]));
 });
