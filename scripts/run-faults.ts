@@ -5,6 +5,7 @@ import { writeFileSync } from 'node:fs';
 import { faults, type Fault } from '../faults/faults.ts';
 
 interface Suite {
+  readonly title: string;
   readonly specs?: readonly {
     readonly title: string;
     readonly tests: readonly {
@@ -42,18 +43,18 @@ const install = ({ trigger: { on, body } }: Fault): void => {
        CREATE TRIGGER qa_fault BEFORE ${on} FOR EACH ROW EXECUTE FUNCTION qa_fault();`);
 };
 
-function* outcomes({ specs = [], suites = [] }: Suite): Generator<Outcome> {
+function* outcomes({ specs = [], suites = [] }: Suite, group = ''): Generator<Outcome> {
   for (const { title, tests } of specs) {
     for (const { status, results } of tests) {
       const messages = results.flatMap(({ errors }) => errors.map(({ message = '' }) => message));
       yield {
-        title,
+        title: group + title,
         failed: status === 'unexpected',
         byAssertion: messages.some((message) => message.includes('expect(')),
       };
     }
   }
-  for (const suite of suites) yield* outcomes(suite);
+  for (const suite of suites) yield* outcomes(suite, `${group}${suite.title} › `);
 }
 
 function runTests(files: readonly string[]): Outcome[] {
@@ -70,7 +71,9 @@ function runTests(files: readonly string[]): Outcome[] {
   );
   if (error) throw error;
   if (!stdout.startsWith('{')) throw new Error(`The tests did not start: ${stdout}${stderr}`);
-  const found = [...outcomes(JSON.parse(stdout) as Suite)];
+  // The first level of suites are the files. Their names are not part of a title.
+  const { suites = [] } = JSON.parse(stdout) as Suite;
+  const found = suites.flatMap((file) => [...outcomes(file)]);
   if (found.length === 0) throw new Error(`No tests in ${files.join(', ')}`);
   return found;
 }
@@ -94,9 +97,10 @@ for (const fault of faults) {
     repair();
     if (fault.cleanup) sql(fault.cleanup);
   }
-  const missed = fault.caughtBy.filter(
-    (title) => !results.some((test) => test.title === title && test.failed && test.byAssertion),
-  );
+  const missed = fault.caughtBy.filter((title) => {
+    const named = results.filter((test) => test.title === title);
+    return named.length === 0 || !named.every((test) => test.failed && test.byAssertion);
+  });
   const failed = results.filter((test) => test.failed);
   console.log(`${missed.length === 0 ? 'Caught' : 'MISSED'}  ${fault.id}: ${fault.defect}`);
   for (const { title, byAssertion } of failed) {

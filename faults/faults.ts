@@ -1,6 +1,9 @@
 // Defects that are built into the local database on purpose, one at a time. Each names the tests that must
 // notice it. A fault is a trigger: it changes what Gitea stores, so to a test it looks like a bug in Gitea.
 
+/** Users that a test creates are called aqa-<run>-<label>. The shared accounts, like aqa-owner, stay intact. */
+const temporaryUser = `NEW.name LIKE 'aqa-%-%'`;
+
 export interface Fault {
   readonly id: string;
   /** Row of the risk table in docs/test-strategy.md. */
@@ -12,7 +15,7 @@ export interface Fault {
   readonly cleanup?: string;
   /** Test files to run. */
   readonly files: readonly string[];
-  /** Titles of the tests that have to fail. */
+  /** Tests that have to fail, with the title of their group: the same action is tested in several groups. */
   readonly caughtBy: readonly string[];
 }
 
@@ -27,9 +30,9 @@ export const faults: readonly Fault[] = [
     },
     files: ['api/rbac/rbac.spec.ts', 'api/privacy/repository-access.spec.ts'],
     caughtBy: [
-      'Create a file',
-      'Merge a pull request',
-      'a reader cannot create a file, a writer can',
+      'Private repository › Create a file',
+      'Private repository › Merge a pull request',
+      'Repository access › a reader cannot create a file, a writer can',
     ],
   },
   {
@@ -39,7 +42,7 @@ export const faults: readonly Fault[] = [
     trigger: { on: 'DELETE ON access', body: 'RETURN NULL;' },
     cleanup: 'DELETE FROM access WHERE repo_id NOT IN (SELECT id FROM repository)',
     files: ['api/privacy/repository-access.spec.ts'],
-    caughtBy: ['a removed collaborator loses access immediately'],
+    caughtBy: ['Repository access › a removed collaborator loses access immediately'],
   },
   {
     id: 'private-is-public',
@@ -48,7 +51,7 @@ export const faults: readonly Fault[] = [
     trigger: { on: 'INSERT ON repository', body: 'NEW.is_private := false; RETURN NEW;' },
     files: ['api/privacy/repository-access.spec.ts', 'api/privacy/lists-and-search.spec.ts'],
     caughtBy: [
-      'an outsider cannot tell a private repository from a missing one',
+      'Repository access › an outsider cannot tell a private repository from a missing one',
       'repository search',
       'issue search',
     ],
@@ -57,7 +60,10 @@ export const faults: readonly Fault[] = [
     id: 'email-shown',
     risk: 'R2',
     defect: 'The setting that hides the email address is not saved',
-    trigger: { on: 'UPDATE ON "user"', body: 'NEW.keep_email_private := false; RETURN NEW;' },
+    trigger: {
+      on: 'UPDATE ON "user"',
+      body: `IF ${temporaryUser} THEN NEW.keep_email_private := false; END IF; RETURN NEW;`,
+    },
     files: ['api/privacy/personal-data.spec.ts'],
     caughtBy: [
       'a hidden email address is shown to nobody else',
@@ -93,7 +99,10 @@ export const faults: readonly Fault[] = [
     id: 'repositories-not-counted',
     risk: 'R3',
     defect: 'A user does not count their repositories',
-    trigger: { on: 'UPDATE ON "user"', body: 'NEW.num_repos := 0; RETURN NEW;' },
+    trigger: {
+      on: 'UPDATE ON "user"',
+      body: `IF ${temporaryUser} THEN NEW.num_repos := 0; END IF; RETURN NEW;`,
+    },
     files: ['api/integrity/counters.spec.ts'],
     caughtBy: ['a user counts their repositories'],
   },
