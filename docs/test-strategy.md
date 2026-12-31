@@ -187,6 +187,9 @@ A suspected vulnerability is never committed here. It is reported privately unde
 - Zero failures. A flaky test is reported separately and does not count as a pass.
 - New tests pass with `--repeat-each=5 --retries=0`.
 - Each group is shown to fail when the expectation or the permission is changed.
+- `npm run test:faults` repeats this for the main risks: it builds a defect into the local database and names the tests
+  that must notice it. A trigger stands in for a bug in Gitea, because Gitea itself is a pinned image and is not
+  rebuilt here. It cannot imitate a defect that never reaches the database.
 - A confirmed product defect uses `test.fail` with a link to `docs/findings.md`. Assertions are not weakened.
 
 ## 8. Repository structure
@@ -208,6 +211,7 @@ tests/api/              rbac, privacy, contract, integrity, concurrency, migrati
 tests/ui/               journeys, concurrency, accessibility, files
 tests/visual/           Snapshots, compared in the Playwright container
 perf/                   k6 scripts and the recorded baseline
+faults/                 Defects that are built into the stand to check the tests
 eslint-rules/           Custom rule for the project bans, with tests
 docs/                   Strategy, findings, contract deviations
 ```

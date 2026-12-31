@@ -26,7 +26,8 @@ const withoutTests = [
   /^eslint\.config\.mjs$/,
   /^eslint-rules\//,
   /^perf\//,
-  /^scripts\/(impact\/|affected-tests\.ts$|load-test\.ts$|update-docs\.ts$|ci-summary\.mjs$)/,
+  /^faults\//,
+  /^scripts\/(impact\/|affected-tests\.ts$|load-test\.ts$|run-faults\.ts$|update-docs\.ts$|ci-summary\.mjs$)/,
   /\.test\.ts$/,
 ];
 

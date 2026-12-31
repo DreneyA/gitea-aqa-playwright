@@ -1,0 +1,67 @@
+[
+  {
+    "id": "reader-writes",
+    "failed": 11,
+    "of": 51
+  },
+  {
+    "id": "access-stays",
+    "failed": 1,
+    "of": 3
+  },
+  {
+    "id": "private-is-public",
+    "failed": 5,
+    "of": 9
+  },
+  {
+    "id": "email-shown",
+    "failed": 2,
+    "of": 6
+  },
+  {
+    "id": "rows-stay",
+    "failed": 1,
+    "of": 6
+  },
+  {
+    "id": "wrong-counter",
+    "failed": 1,
+    "of": 9
+  },
+  {
+    "id": "milestones-not-counted",
+    "failed": 1,
+    "of": 9
+  },
+  {
+    "id": "repositories-not-counted",
+    "failed": 1,
+    "of": 9
+  },
+  {
+    "id": "no-approval",
+    "failed": 3,
+    "of": 4
+  },
+  {
+    "id": "migration-loses-date",
+    "failed": 3,
+    "of": 13
+  },
+  {
+    "id": "migration-reopens",
+    "failed": 2,
+    "of": 13
+  },
+  {
+    "id": "migration-releases",
+    "failed": 2,
+    "of": 13
+  },
+  {
+    "id": "wrong-signature",
+    "failed": 2,
+    "of": 13
+  }
+]

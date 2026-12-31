@@ -34,8 +34,8 @@ Counted by `playwright test --list`, not by hand. CI fails if the numbers are ou
 | `tests/api/rbac`         | Role × action matrix, token scopes, teams, forks, branch protection                                 |      62 |
 | `tests/api/privacy`      | Private data in direct requests, lists, search, feeds and error texts; foreign ids (IDOR)           |      33 |
 | `tests/api/contract`     | Real responses against the OpenAPI document of the running server                                   |      24 |
-| `tests/api/integrity`    | PostgreSQL after API operations: rights, counters, links, leftovers of deletes                      |      20 |
-| `tests/api/migration`    | Copy of a repository against its source, repeat, wrong token or address, blocked hosts              |      12 |
+| `tests/api/integrity`    | PostgreSQL after API operations: rights, counters, links, leftovers of deletes                      |      22 |
+| `tests/api/migration`    | Copy of a repository against its source, repeat, wrong token or address, blocked hosts              |      13 |
 | `tests/api/webhooks`     | Signature, payload, filters, a failing or slow receiver, blocked addresses, redirects               |      13 |
 | `tests/api/files`        | Size, type, renamed files, hostile names and archives, how files are served                         |      25 |
 | `tests/api/concurrency`  | Parallel merge, create, close and delete: one effect, a clear answer                                |       6 |
@@ -44,7 +44,7 @@ Counted by `playwright test --list`, not by hand. CI fails if the numbers are ou
 | `tests/ui/concurrency`   | Double clicks and a merge from an outdated window                                                   |       4 |
 | `tests/ui/accessibility` | WCAG 2.1 AA with axe on 12 pages against a baseline of known violations                             |      12 |
 | `tests/visual`           | Snapshots of the sign-in form, rendered Markdown and code                                           |       3 |
-| **Total**                |                                                                                                     | **250** |
+| **Total**                |                                                                                                     | **253** |
 
 A matrix test checks one action for all 6 roles: 48 tests cover 288 role and action pairs.
 
@@ -68,6 +68,7 @@ A matrix test checks one action for all 6 roles: 48 tests cover 288 role and act
 | [F-12](docs/findings.md#f-12) | A file path outside the repository gives `500`                              | Low      |
 | [F-13](docs/findings.md#f-13) | A migrated approval loses its commit and no longer looks outdated           | Medium   |
 | [F-14](docs/findings.md#f-14) | A menu item is torn in two when the page arrives in parts                   | Low      |
+| [F-15](docs/findings.md#f-15) | A migrated milestone without a due date gets the year 9999                  | Low      |
 
 All except F-05 and F-06 have tests marked with `test.fail`: the assertion states the correct behaviour, and
 the test reports when Gitea fixes it.
@@ -78,13 +79,47 @@ documentation are listed separately in [contract deviations](docs/contract-devia
 
 ## Where to look first
 
-| File                                                                                       | What it shows                                                         |
-| ------------------------------------------------------------------------------------------ | --------------------------------------------------------------------- |
-| [`rbac/matrix.ts`](tests/api/rbac/matrix.ts)                                               | Access rules as data: the tests and the tables below come from it     |
-| [`integrity/deletion.spec.ts`](tests/api/integrity/deletion.spec.ts)                       | What a delete leaves in a database without foreign keys               |
-| [`concurrency/parallel-requests.spec.ts`](tests/api/concurrency/parallel-requests.spec.ts) | Races: one effect, a clear answer, and three defects that they showed |
-| [`fixtures/index.ts`](src/fixtures/index.ts)                                               | Roles, test data, and cleanup that also runs after a failure          |
-| [`config/local-target.ts`](src/config/local-target.ts)                                     | The guard that refuses any server except the local stand              |
+| File                                                                                       | What it shows                                                              |
+| ------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------- |
+| [`docs/test-strategy.md`](docs/test-strategy.md)                                           | Risks in order of damage, the layer that covers each, and what is left out |
+| [`rbac/matrix.ts`](tests/api/rbac/matrix.ts)                                               | Access rules as data: the tests and the tables below come from it          |
+| [`integrity/deletion.spec.ts`](tests/api/integrity/deletion.spec.ts)                       | What a delete leaves in a database without foreign keys                    |
+| [`concurrency/parallel-requests.spec.ts`](tests/api/concurrency/parallel-requests.spec.ts) | Races: one effect, a clear answer, and three defects that they showed      |
+| [`fixtures/index.ts`](src/fixtures/index.ts)                                               | Roles, test data, and cleanup that also runs after a failure               |
+| [`config/local-target.ts`](src/config/local-target.ts)                                     | The guard that refuses any server except the local stand                   |
+
+## Do the tests notice a defect?
+
+`npm run test:faults` breaks the local stand on purpose. A trigger in the database changes what Gitea stores, one
+defect at a time, and the tests of that area run. The run fails if a named test does not turn red, or turns red for
+another reason than its assertion. First the same tests must pass without a fault.
+
+The first tries found four defects that no test noticed: two counters and two fields of a migration. The tests for them
+were added, and one of them found F-15 at once.
+
+<!-- begin:faults -->
+
+| Risk | Built-in defect                                             | Tests that fail |
+| ---- | ----------------------------------------------------------- | --------------: |
+| R1   | Read access to a repository also gives write access         |        11 of 51 |
+| R1   | A removed collaborator keeps the access                     |          1 of 3 |
+| R2   | A private repository is created as a public one             |          5 of 9 |
+| R2   | The setting that hides the email address is not saved       |          2 of 6 |
+| R3   | Deleting an issue forgets one table                         |          1 of 6 |
+| R3   | Closed issues are not counted                               |          1 of 9 |
+| R3   | A repository does not count its milestones                  |          1 of 9 |
+| R3   | A user does not count their repositories                    |          1 of 9 |
+| R4   | A protected branch forgets the number of required approvals |          3 of 4 |
+| R6   | A migration loses the due date of a milestone               |         3 of 13 |
+| R6   | A migration opens closed milestones                         |         2 of 13 |
+| R6   | A migration turns a pre-release into a release              |         2 of 13 |
+| R7   | Webhooks are signed with another secret                     |         2 of 13 |
+
+The risks are numbered as in the [test strategy](docs/test-strategy.md).
+
+<!-- end:faults -->
+
+The faults cover the API tests. The browser tests, the contract and the files have none yet.
 
 ## Response time
 
@@ -309,6 +344,7 @@ Risks, priorities and what is left out on purpose: [test strategy](docs/test-str
 | `npm run test:smoke`                 | Tests tagged `@smoke`                                                 |
 | `npm run test:affected`              | Tests that the changes of the branch can break                        |
 | `npm run load` / `load:smoke`        | Load test with time limits / a short run that checks only the answers |
+| `npm run test:faults`                | Break the stand on purpose and check that the tests notice            |
 | `npm run test:visual`                | Compare snapshots in the Playwright container (3.6 GB image)          |
 | `npm run test:unit`                  | Tests of the framework itself                                         |
 | `npm run typecheck` / `npm run lint` | Static checks                                                         |

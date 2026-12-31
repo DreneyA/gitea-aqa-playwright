@@ -93,6 +93,20 @@ jobs:
       # Checks the script and the answers. The time limits belong to the machine of the baseline.
       - run: npm run load:smoke
 
+  faults:
+    name: Tests notice defects
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          stand: 'true'
+      # Has a stand of its own, because it breaks it on purpose.
+      - run: npm run test:faults
+
   report:
     name: Report
     needs: test

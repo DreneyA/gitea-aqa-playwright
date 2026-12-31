@@ -15,6 +15,7 @@
     "test:visual": "node scripts/playwright-container.mjs --project=visual",
     "test:unit": "node --test \"{src,scripts,eslint-rules}/**/*.test.ts\"",
     "test:affected": "node scripts/affected-tests.ts --run",
+    "test:faults": "node scripts/run-faults.ts",
     "load:smoke": "node scripts/load-test.ts smoke",
     "load": "node scripts/load-test.ts load",
     "typecheck": "tsc",
