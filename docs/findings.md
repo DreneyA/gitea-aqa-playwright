@@ -8,9 +8,9 @@ Gitea fixes the defect, the test starts to pass, Playwright reports "Expected to
 mark has to be removed. `test.fail` is called right before that assertion, so a broken preparation step
 still fails the test.
 
-Reported upstream so far: F-02 and F-13, both also seen in the development version `30.0.0+dev-26-gb45fa97e9d`. The
-others are not reported yet. A suspected vulnerability would not appear here, see the
-[test strategy](test-strategy.md#5-observations-to-confirm).
+Reported upstream so far: F-02, F-13 and F-15. F-02 and F-13 were also seen in the development version
+`30.0.0+dev-26-gb45fa97e9d`. The others are not reported yet. A suspected vulnerability would not appear here, see
+the [test strategy](test-strategy.md#5-observations-to-confirm).
 
 | Id            | Defect                                                                      | Severity | Test                                              |
 | ------------- | --------------------------------------------------------------------------- | -------- | ------------------------------------------------- |
@@ -247,6 +247,8 @@ Reported as [go-gitea/gitea#41366](https://github.com/go-gitea/gitea/issues/4136
 
 **A migration gives a milestone without a due date the date 1 January 9999.**
 
+Reported as [go-gitea/gitea#41377](https://github.com/go-gitea/gitea/issues/41377).
+
 1. Create a milestone without a due date.
 2. Migrate the repository from Gitea to Gitea with its milestones.
 3. Open the milestones page of the copy.
@@ -255,7 +257,8 @@ Reported as [go-gitea/gitea#41366](https://github.com/go-gitea/gitea/issues/4136
 - Actual: the page shows "Jan 1, 9999", and the API returns `due_on: 9999-01-01T00:00:00Z`.
 - Impact: a date that nobody set. A client that looks for milestones without a date does not find it.
 - Cause: `CreateMilestones` in `services/migrations/gitea_uploader.go` still writes the year 9999 for "no date". The
-  rest of Gitea has used zero since go-gitea/gitea pull request 32339, which also corrected old rows.
+  rest of Gitea has used zero since go-gitea/gitea pull request 32339. Its correction of old rows starts at 1 December
+  9999, so it does not reach the 1 January of earlier migrations.
 - How it was found: `npm run test:faults` showed that the comparison of a migration did not notice a wrong state of a
   closed milestone. The second milestone that was added for it had no due date.
 
