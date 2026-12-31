@@ -20,7 +20,8 @@ before reporting a defect.
 - Test only the local stand. `src/config/local-target.ts` rejects any other host. Never weaken it.
 - Facts about Gitea come from docs.gitea.com, the OpenAPI document or the running server. Do not guess a
   status code: call the endpoint and look.
-- `src/db` only reads. Test data is created through the API.
+- `src/db` only reads. Test data is created through the API. Only `npm run test:faults` changes the database: never run
+  it together with other tests.
 - Secrets are generated into `.env`. Never print, commit or hard-code them.
 - Something that looks like a vulnerability in Gitea: stop and tell the user in the chat. Do not write it into
   a test, a document, a comment or a commit. It is reported privately, as Gitea's SECURITY.md asks.

@@ -3,6 +3,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { format, resolveConfig } from 'prettier';
+import { faults } from '../faults/faults.ts';
 import {
   privateOrganization,
   privateRepository,
@@ -121,8 +122,32 @@ function load(): string {
   ].join('\n');
 }
 
+interface FaultResult {
+  id: string;
+  failed: number;
+  of: number;
+}
+
+function faultTable(): string {
+  const results = JSON.parse(readFileSync('faults/results.json', 'utf8')) as FaultResult[];
+  if (results.map(({ id }) => id).join() !== faults.map(({ id }) => id).join()) {
+    throw new Error('faults/results.json is outdated. Run: npm run test:faults -- --save');
+  }
+  return [
+    '| Risk | Built-in defect | Tests that fail |',
+    '| --- | --- | ---: |',
+    ...faults.map(({ risk, defect }, index) => {
+      const { failed, of } = results[index] ?? { failed: 0, of: 0 };
+      return `| ${risk} | ${defect} | ${failed} of ${of} |`;
+    }),
+    '',
+    'The risks are numbered as in the [test strategy](docs/test-strategy.md).',
+  ].join('\n');
+}
+
 const blocks: Readonly<Record<string, () => string>> = {
   coverage,
+  faults: faultTable,
   load,
   'matrix:private-repository': () => matrix(privateRepository),
   'matrix:public-repository': () => matrix(publicRepository),

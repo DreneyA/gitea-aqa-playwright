@@ -95,6 +95,37 @@ test('milestone counters follow close and delete', async ({ api, db, repositorie
   expect(await counters()).toEqual([{ num_issues: 1, num_closed_issues: 0 }]);
 });
 
+test('a repository counts its milestones', async ({ api, db, repositories }) => {
+  const path = await repositories.create();
+  const { id = 0 } = await api.owner.call('get', repo, { path });
+  const counters = () =>
+    db.rows('SELECT num_milestones, num_closed_milestones FROM repository WHERE id = $1', [id]);
+  const add = (title: string) =>
+    api.owner.call('post', `${repo}/milestones`, { path, body: { title } });
+  const first = { path: { ...path, id: String((await add('v1')).id) } };
+  await add('v2');
+  expect(await counters()).toEqual([{ num_milestones: 2, num_closed_milestones: 0 }]);
+
+  await api.owner.call('patch', `${repo}/milestones/{id}`, { ...first, body: { state: 'closed' } });
+  expect(await counters()).toEqual([{ num_milestones: 2, num_closed_milestones: 1 }]);
+
+  await api.owner.call('delete', `${repo}/milestones/{id}`, first);
+  expect(await counters()).toEqual([{ num_milestones: 1, num_closed_milestones: 0 }]);
+});
+
+test('a user counts their repositories', async ({ connect, db, users }) => {
+  const user = await users.create();
+  const client = await connect(user, ['write:user', 'write:repository']);
+  const counter = () =>
+    db.rows('SELECT num_repos FROM "user" WHERE lower_name = lower($1)', [user.username]);
+  await client.call('post', '/user/repos', { body: { name: 'first' } });
+  await client.call('post', '/user/repos', { body: { name: 'second' } });
+  expect(await counter()).toEqual([{ num_repos: 2 }]);
+
+  await client.call('delete', repo, { path: { owner: user.username, repo: 'first' } });
+  expect(await counter()).toEqual([{ num_repos: 1 }]);
+});
+
 test('label counters follow close and delete', async ({ api, db, repositories }) => {
   const path = await repositories.create();
   const { id: label = 0 } = await api.owner.call('post', `${repo}/labels`, {

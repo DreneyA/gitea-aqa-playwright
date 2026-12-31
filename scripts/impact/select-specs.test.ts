@@ -78,6 +78,7 @@ for (const file of [
   'docs/findings.md',
   '.claude/settings.json',
   'perf/scenarios.js',
+  'faults/faults.ts',
   'src/config/env.test.ts',
   'tests/ui/deleted.spec.ts',
 ]) {

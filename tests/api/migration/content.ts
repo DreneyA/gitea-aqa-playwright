@@ -14,6 +14,11 @@ export async function fillRepository(client: GiteaClient, path: RepositoryRef): 
     path,
     body: { title: 'v1', description: 'First version', due_on: '2030-01-31T23:59:59Z' },
   });
+  await client.call('post', `${repo}/milestones`, {
+    path,
+    // Has a date, because a migration invents one for a milestone without it: see F-15 and its own test.
+    body: { title: 'v0', due_on: '2029-01-31T23:59:59Z', state: 'closed' },
+  });
   await client.call('post', `${repo}/issues`, {
     path,
     body: {
@@ -55,7 +60,13 @@ export async function fillRepository(client: GiteaClient, path: RepositoryRef): 
   await addFile(client, path, { filepath: 'docs/guide.md', content: '# Guide', branch: 'main' });
   await client.call('post', `${repo}/releases`, {
     path,
-    body: { tag_name: 'v1.0', name: 'Version 1', body: 'Notes', target_commitish: 'main' },
+    body: {
+      tag_name: 'v1.0',
+      name: 'Version 1',
+      body: 'Notes',
+      target_commitish: 'main',
+      prerelease: true,
+    },
   });
 }
 
@@ -122,6 +133,11 @@ export async function readContent(client: GiteaClient, path: RepositoryRef) {
         author: item.user?.login,
       })),
     ),
-    releases: releases.map(({ tag_name, name, body }) => ({ tag: tag_name, name, body })),
+    releases: releases.map(({ tag_name, name, body, prerelease }) => ({
+      tag: tag_name,
+      name,
+      body,
+      prerelease,
+    })),
   };
 }

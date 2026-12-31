@@ -81,7 +81,7 @@ test(
       branches: 2,
       tags: 1,
       labels: 1,
-      milestones: 1,
+      milestones: 2,
       issues: 4,
       comments: 2,
       pulls: 2,
@@ -153,6 +153,23 @@ test('an outdated approval is still outdated in the copy', async ({
   expect(copy.state).toBe('APPROVED');
   test.fail(true, 'docs/findings.md F-13: the commit and the "stale" mark are lost');
   expect(copy).toEqual(await readApproval(api.owner, source));
+});
+
+test('a milestone without a due date has none in the copy', async ({
+  api,
+  repositories,
+  sourceToken: token,
+}) => {
+  const source = await repositories.create();
+  await api.owner.call('post', `${repo}/milestones`, { path: source, body: { title: 'v1' } });
+  const target = repositories.reserve(accounts.writer.username);
+
+  expect((await migrateAll(api.writer, { source, target, token })).status).toBe(201);
+
+  const [copy] = await api.writer.call('get', `${repo}/milestones`, { path: target });
+  expect(copy?.title).toBe('v1');
+  test.fail(true, 'docs/findings.md F-15: the copy is due on 1 January 9999');
+  expect(copy?.due_on).toBeNull();
 });
 
 test('a source that does not exist gives a reason, and the name can be used again', async ({

@@ -28,6 +28,7 @@ others are not reported yet. A suspected vulnerability would not appear here, se
 | [F-12](#f-12) | A file path outside the repository gives `500`                              | Low      | `tests/api/files/repository-files.spec.ts`        |
 | [F-13](#f-13) | A migrated approval loses its commit and no longer looks outdated           | Medium   | `tests/api/migration/migration.spec.ts`           |
 | [F-14](#f-14) | A menu item is torn in two when the page arrives in parts                   | Low      | `tests/ui/journeys/repositories.spec.ts`          |
+| [F-15](#f-15) | A migrated milestone without a due date gets the year 9999                  | Low      | `tests/api/migration/migration.spec.ts`           |
 
 ## F-01
 
@@ -239,6 +240,22 @@ Reported as [go-gitea/gitea#41366](https://github.com/go-gitea/gitea/issues/4136
   items is in the document. The browser may still be reading the list. Text that comes later stays outside the wrapper.
 - How it was found: a test of access rights failed once in many full runs. Its screenshot showed the torn word. The
   test for this defect gives the parser the same page in two parts, so it does not depend on luck.
+
+## F-15
+
+**A migration gives a milestone without a due date the date 1 January 9999.**
+
+1. Create a milestone without a due date.
+2. Migrate the repository from Gitea to Gitea with its milestones.
+3. Open the milestones page of the copy.
+
+- Expected: "No due date", as in the source.
+- Actual: the page shows "Jan 1, 9999", and the API returns `due_on: 9999-01-01T00:00:00Z`.
+- Impact: a date that nobody set. A client that looks for milestones without a date does not find it.
+- Cause: `CreateMilestones` in `services/migrations/gitea_uploader.go` still writes the year 9999 for "no date". The
+  rest of Gitea has used zero since go-gitea/gitea pull request 32339, which also corrected old rows.
+- How it was found: `npm run test:faults` showed that the comparison of a migration did not notice a wrong state of a
+  closed milestone. The second milestone that was added for it had no due date.
 
 ## Observations
 
